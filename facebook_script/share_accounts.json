@@ -6,8 +6,9 @@
     "Pour arrêter un compte : \"active\": false (jamais 0). --max-groups-per-day l'emporte pour tous les comptes.",
     "Connexion : python facebook_script/post_groups.py --login --account <profil>",
     "Adhésions : python facebook_script/post_groups.py --check-membership --account <profil>",
-    "Jamais un profil de scraping (scrape_profiles.json) : refusé à l'ouverture. my_custom_profile_facebook_share_10",
-    "  (Compte 10, inactif) a été retiré du pool le 26/11/2026 : réaffecté au scraping du Sénégal."
+    "Jamais un profil de scraping (scrape_profiles.json) : refusé à l'ouverture.",
+    "my_custom_profile_facebook_share_10 (Compte 10) reste à la publication (décision du 26/11/2026) : le Sénégal",
+    "  garde le profil de scraping partagé jusqu'à son propre compte."
   ],
   "defaults": { "max_groups_per_day": 20 },
   "accounts": [
