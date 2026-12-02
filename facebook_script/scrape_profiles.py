@@ -12,7 +12,7 @@ facebook_script/scrape_profiles.json :
 - Jamais un profil de post_groups.py : déclaré dans share_accounts.json (actif ou non) ou share_countries.json, ou un
   nom par défaut de post_groups.py (my_custom_profile_facebook_share, my_custom_profile_facebook_share_<code pays>) :
   un compte bloqué pour spam casserait le scraping, et deux Chrome ne s'ouvrent pas sur le même profil. Un ancien
-  profil de publication (ex. my_custom_profile_facebook_share_10) devient utilisable une fois retiré de ces réglages.
+  profil de publication (un my_custom_profile_facebook_share_<n>) devient utilisable une fois retiré de ces réglages.
 - Dans l'autre sens, post_groups.py n'ouvre jamais un profil de scraping (is_scraping_profile) ni un compte enregistré
   pour le scraping (scraping_account_owner).
 - Rien n'est jamais créé, copié, vidé ni supprimé ici : seulement lu.
