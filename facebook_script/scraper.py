@@ -1335,12 +1335,73 @@ def facebook_user_id(sb: SB) -> str:
     return next((str(getattr(c, "value", "")) for c in cookies if getattr(c, "name", "") == "c_user"), "")
 
 
-def is_logged_in(sb: SB) -> bool:
+# Page de consentement aux cookies de Facebook, en pleine page tant qu'on n'a pas répondu (vue le 29/11/2026 sur les
+# comptes de publication share_7, share_8, share_9 : « Voulez-vous autoriser l'utilisation des cookies par Facebook ? »,
+# boutons « Refuser les cookies optionnels » / « Autoriser tous les cookies ») : plus rien d'autre n'est visible, d'où
+# « no_composer » dans chaque groupe. Choix de l'utilisateur (29/11/2026) : accepter (« Autoriser tous les cookies »).
+COOKIE_CONSENT_PATTERN = (r"autoriser l.utilisation des cookies par facebook|"
+                          r"allow (?:the )?use of cookies (?:from|by) facebook")
+COOKIE_ACCEPT_LABELS = r"^(?:autoriser tous les cookies|accepter tous les cookies|allow all cookies|accept all cookies)$"
+COOKIE_CONSENT_JS = r"""
+(() => {
+  const ARGS = __ARGS__;
+  const page = new RegExp(ARGS.page, 'i');
+  if (!page.test(document.body ? document.body.innerText : '')) return JSON.stringify({consent: false});
+  const accept = new RegExp(ARGS.accept, 'i');
+  for (const el of document.querySelectorAll('[role="button"], button')) {
+    const text = (el.getAttribute('aria-label') || el.innerText || '').trim();
+    if (!accept.test(text)) continue;
+    el.scrollIntoView({block: 'center'});
+    const r = el.getBoundingClientRect();
+    if (r.width && r.height) return JSON.stringify({consent: true, x: r.left + r.width / 2, y: r.top + r.height / 2});
+  }
+  return JSON.stringify({consent: true});
+})()
+"""
+
+
+def accept_cookie_consent(sb: SB, attempts: int = 3) -> bool | None:
+    """
+    Page de consentement aux cookies (COOKIE_CONSENT_PATTERN) : clic souris réel sur « Autoriser tous les cookies ».
+    None = pas de page de consentement ; True = acceptée (page disparue) ; False = vue mais toujours là.
+    """
+    args = {"page": COOKIE_CONSENT_PATTERN, "accept": COOKIE_ACCEPT_LABELS}
+    found = _run_js(sb, COOKIE_CONSENT_JS, args) or {}
+    if not found.get("consent"):
+        return None
+    for _ in range(attempts):
+        if "x" in found:
+            sb.sleep(random.uniform(0.5, 1.0))  # après scrollIntoView
+            left = cdp_input.MouseButton.LEFT
+            for type_, buttons in (("mouseMoved", 0), ("mousePressed", 1), ("mouseReleased", 0)):
+                _cdp_send(sb, cdp_input.dispatch_mouse_event(
+                    type_=type_, x=found["x"], y=found["y"], button=left if type_ != "mouseMoved" else None,
+                    buttons=buttons, click_count=1 if type_ != "mouseMoved" else None))
+                sb.sleep(random.uniform(0.05, 0.2))
+        sb.sleep(4)
+        found = _run_js(sb, COOKIE_CONSENT_JS, args) or {}
+        if not found.get("consent"):
+            print("  [INFO] Page de consentement aux cookies de Facebook acceptée (« Autoriser tous les cookies »)")
+            return True
+    print("  [WARN] Page de consentement aux cookies de Facebook toujours affichée (bouton « Autoriser tous les "
+          "cookies » introuvable ou sans effet)")
+    return False
+
+
+def is_logged_in(sb: SB, accept_consent: bool = False) -> bool:
+    """
+    Session active sur facebook.com. accept_consent : accepte d'abord la page de consentement aux cookies si elle est
+    là (publication, scraping, --login) ; jamais pour les outils en lecture seule (--check-membership, inventaire).
+    """
     try:
         sb.goto(FACEBOOK_URL)
         sb.sleep(4)
     except Exception:
         return False
+    if accept_consent and accept_cookie_consent(sb):
+        with suppress(Exception):
+            sb.goto(FACEBOOK_URL)
+            sb.sleep(4)
     return _session_active(sb)
 
 
@@ -1721,7 +1782,7 @@ def main() -> None:
     with SB(uc=True, locale="fr", user_data_dir=str(PROFILE_DIR), headless=args.headless) as sb:
         _activate_cdp_mode(sb)
         try:
-            logged_in = is_logged_in(sb)
+            logged_in = is_logged_in(sb, accept_consent=True)
             if args.headless and (args.login or not logged_in):
                 print("[ERREUR] Profil Facebook non connecté : relancez sans --headless pour vous connecter.")
                 return

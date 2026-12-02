@@ -707,6 +707,10 @@ def open_composer(sb: SB, group_url: str, on_group_id: Any = None) -> str:
     sb.sleep(PAGE_LOAD_WAIT + random.uniform(0, 3))
     if fb._is_auth_wall(fb._page_state(sb)):
         raise StopRun("page de connexion Facebook : relancez avec --login")
+    # Page de consentement aux cookies apparue en cours de session (29/11/2026) : acceptée, puis le groupe rechargé
+    if fb.accept_cookie_consent(sb):
+        sb.goto(group_url)
+        sb.sleep(PAGE_LOAD_WAIT + random.uniform(0, 3))
     if on_group_id is not None:
         found_id = fb._run_js(sb, GROUP_ID_JS) or {}
         if found_id.get("id") and not on_group_id(str(found_id["id"]), str(found_id.get("source", ""))):
@@ -1758,7 +1762,7 @@ def login_only(selected: list[CountrySettings]) -> None:
         print(f"\n[INFO] Profil {settings.profile.name} ({countries})")
         try:
             with profile_session(settings.profile, headless=False) as sb:
-                if fb.is_logged_in(sb):
+                if fb.is_logged_in(sb, accept_consent=True):
                     print(f"[OK] Profil {settings.profile.name} déjà connecté.")
                     continue
                 if not fb.login_and_wait(sb):
@@ -1777,7 +1781,7 @@ def login_accounts(accounts: list[account_pool.Account]) -> None:
         print(f"\n[INFO] Compte {acc.label} (profil {acc.profile})")
         try:
             with profile_session(acc.path, headless=False) as sb:
-                if fb.is_logged_in(sb):
+                if fb.is_logged_in(sb, accept_consent=True):
                     print(f"[OK] Profil {acc.profile} déjà connecté.")
                 elif not fb.login_and_wait(sb):
                     print("Abandon.")
@@ -1988,7 +1992,7 @@ def publish_country(settings: CountrySettings, jobs: list[Job], state: dict[str,
     print(f"[INFO] {len(jobs)} publication(s) prévue(s) - mode {mode}, profil {profile_dir.name}")
     with profile_session(profile_dir, args.headless) as sb:  # ProfileBusy (StopRun) si le profil est déjà ouvert
         try:
-            logged_in = fb.is_logged_in(sb)
+            logged_in = fb.is_logged_in(sb, accept_consent=True)
             if (args.headless or not sys.stdin.isatty()) and not logged_in:
                 raise StopRun(f"profil Facebook {profile_dir.name} non connecté : reconnectez-le dans un terminal avec "
                               f"python facebook_script/post_groups.py --login --country {settings.country.code}")
@@ -2162,7 +2166,7 @@ def publish_account(account: account_pool.Account,
     print(f"\n{'=' * 60}\n  Compte {account.label} (profil {account.profile}) - {count} groupe(s), "
           f"{len(batches)} pays, mode {mode}\n{'=' * 60}")
     with profile_session(account.path, args.headless) as sb:
-        logged_in = fb.is_logged_in(sb)
+        logged_in = fb.is_logged_in(sb, accept_consent=True)
         if (args.headless or not sys.stdin.isatty()) and not logged_in:
             raise StopRun(f"profil Facebook {account.profile} non connecté : reconnectez-le dans un terminal avec "
                           f"python facebook_script/post_groups.py --login --account {account.profile}")

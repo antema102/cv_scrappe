@@ -117,7 +117,7 @@ def run_main(argv: list[str], accounts_file: Path | None = None) -> tuple[str, d
             mock.patch.object(fb, "_activate_cdp_mode", lambda sb: None),
             mock.patch.object(fb, "close_orphan_chromes", lambda profile_dir: None),
             mock.patch.object(fb, "_reset_profile_exit_state", lambda profile_dir: None),
-            mock.patch.object(fb, "is_logged_in", lambda sb: True),
+            mock.patch.object(fb, "is_logged_in", lambda sb, **kwargs: True),
             mock.patch.object(fb, "PROFILE_DIR", fb.PROFILE_DIR),  # remis en place après le test
             mock.patch.object(sys, "argv", ["post_groups.py", *[str(run_settings) if a == RUN_SETTINGS else a for a in argv]]),
         ]

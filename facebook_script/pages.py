@@ -1809,7 +1809,7 @@ def _scrape_with_profile(
     fb._reset_profile_exit_state(fb.PROFILE_DIR)
     with SB(uc=True, locale="fr", user_data_dir=str(fb.PROFILE_DIR), headless=args.headless) as sb:
         fb._activate_cdp_mode(sb)
-        logged_in = fb.is_logged_in(sb)
+        logged_in = fb.is_logged_in(sb, accept_consent=True)
         if args.headless and (args.login or not logged_in):
             print("[ERREUR] Profil Facebook non connecté : relancez sans --headless pour vous connecter.")
             return False

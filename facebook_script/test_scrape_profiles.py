@@ -160,7 +160,7 @@ class PagesProfileTest(unittest.TestCase):
             mock.patch.object(fb, "close_orphan_chromes", lambda profile: None),
             mock.patch.object(fb, "_reset_profile_exit_state", lambda profile: None),
             mock.patch.object(fb, "_activate_cdp_mode", lambda sb: None),
-            mock.patch.object(fb, "is_logged_in", lambda sb: True),
+            mock.patch.object(fb, "is_logged_in", lambda sb, **kwargs: True),
             mock.patch.object(fb, "facebook_user_id", lambda sb: FakeSB.ACCOUNTS.get(sb.profile, "")),
         ]
         for patch in patches:

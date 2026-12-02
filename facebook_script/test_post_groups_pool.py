@@ -152,7 +152,7 @@ class ProfileSessionTest(PoolTestCase):
     def test_login_only_skips_busy_profile(self) -> None:
         busy, free = self.profile("prof_busy"), self.profile("prof_free")
         out = StringIO()
-        with mock.patch.object(sys.stdin, "isatty", lambda: True), mock.patch.object(fb, "is_logged_in", lambda sb: True), \
+        with mock.patch.object(sys.stdin, "isatty", lambda: True), mock.patch.object(fb, "is_logged_in", lambda sb, **kwargs: True), \
                 fb.run_lock(pg.profile_lock_path(busy)), redirect_stdout(out):
             pg.login_only([self.settings("madagascar", busy), self.settings("cameroun", free)])
         self.assertIn("occupé", out.getvalue())
@@ -264,7 +264,7 @@ class CheckMembershipsTest(PoolTestCase):
         self.membership_file = self.out / "share_membership.json"
         for patch in (mock.patch.object(pg, "MEMBERSHIP_FILE", self.membership_file),
                       mock.patch.object(pg, "MEMBERSHIP_LOCK", self.out / ".share_membership.lock"),
-                      mock.patch.object(fb, "is_logged_in", lambda sb: True)):
+                      mock.patch.object(fb, "is_logged_in", lambda sb, **kwargs: True)):
             patch.start()
             self.addCleanup(patch.stop)
         self.targets = {"madagascar": [fb.GroupTarget(f"g{i}", f"https://www.facebook.com/groups/g{i}/") for i in range(1, 5)]}
@@ -611,6 +611,17 @@ class PhotoUploadTest(unittest.TestCase):
                      "Votre publication est en attente d'approbation", "1. Comptable — Société X Date limite : 30/11"):
             self.assertFalse(pattern.search(text), text)
 
+    def test_cookie_consent_patterns(self) -> None:
+        """Page de consentement aux cookies vue le 29/11/2026 (share_7, 8, 9) ; clic validé dans un vrai Chrome."""
+        page = re.compile(fb.COOKIE_CONSENT_PATTERN, re.I)
+        accept = re.compile(fb.COOKIE_ACCEPT_LABELS, re.I)
+        self.assertTrue(page.search("Voulez-vous autoriser l’utilisation des cookies par Facebook ?"))
+        self.assertTrue(page.search("Allow the use of cookies from Facebook?"))
+        self.assertFalse(page.search("Exprimez-vous... Créer une publication"))
+        self.assertTrue(accept.search("Autoriser tous les cookies"))
+        self.assertTrue(accept.search("Allow all cookies"))
+        self.assertFalse(accept.search("Refuser les cookies optionnels"))  # jamais le refus (choix de l'utilisateur)
+
     def test_upload_error_patterns(self) -> None:
         for text in (UPLOAD_RED_TEXT, UPLOAD_DIALOG, "Couldn't upload your files", "Unable to upload photos"):
             self.assertTrue(pg.UPLOAD_ERROR_RE.search(share._fold(text)), text)
@@ -741,7 +752,7 @@ class PoolRunTest(PoolTestCase):
             mock.patch.object(pg, "MEMBERSHIP_FILE", self.membership_file),
             mock.patch.object(pg, "MEMBERSHIP_LOCK", self.out / ".share_membership.lock"),
             mock.patch.object(pg, "date", FixedDate),
-            mock.patch.object(fb, "is_logged_in", lambda sb: True),
+            mock.patch.object(fb, "is_logged_in", lambda sb, **kwargs: True),
             # profils par défaut des pays : mêmes noms, mais dans le dossier temporaire (jamais à la racine du projet)
             mock.patch.object(pg, "default_profile", lambda country: self.tmp / (
                 pg.PROFILE_DIR.name if country.code == "madagascar" else f"{pg.PROFILE_DIR.name}_{country.code}")),
