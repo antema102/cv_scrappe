@@ -3,3 +3,11 @@
 # Le compte du profil de ce pays (facebook_script/share_countries.json) doit être membre de chaque groupe.
 # Distinct de groups.txt (groupes SCRAPÉS). Un groupe ne doit être listé que pour un seul pays.
 
+https://www.facebook.com/groups/jobsinethiopia/
+https://www.facebook.com/groups/558239601958712/
+https://www.facebook.com/groups/studentjobsinethiopia/
+https://www.facebook.com/groups/2324508271688716/
+https://www.facebook.com/groups/570476876774754/
+https://www.facebook.com/groups/433111338912778/
+https://www.facebook.com/groups/1587599299024600/
+https://www.facebook.com/groups/1535466723553249/

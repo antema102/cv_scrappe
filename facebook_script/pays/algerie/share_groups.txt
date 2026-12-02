@@ -3,3 +3,13 @@
 # Le compte du profil de ce pays (facebook_script/share_countries.json) doit être membre de chaque groupe.
 # Distinct de groups.txt (groupes SCRAPÉS). Un groupe ne doit être listé que pour un seul pays.
 
+https://www.facebook.com/groups/121070778590467/
+https://www.facebook.com/groups/180559550406186/
+https://www.facebook.com/groups/307946336290708/
+https://www.facebook.com/groups/1529886874735408/
+https://www.facebook.com/groups/443973709805445/
+https://www.facebook.com/groups/163115714222392/
+https://www.facebook.com/groups/356135784860701/
+https://www.facebook.com/groups/151590135448470/
+https://www.facebook.com/groups/1405673869626612/
+https://www.facebook.com/groups/1239586714686870/

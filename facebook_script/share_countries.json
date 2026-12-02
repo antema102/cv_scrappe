@@ -21,6 +21,18 @@
       "profile": "my_custom_profile_facebook_share_cameroun",
       "min_offers": 5,
       "max_groups_per_day": 15
+    },
+    "cote_ivoire": {
+      "min_offers": 5
+    },
+    "burkina": {
+      "min_offers": 5
+    },
+    "algerie": {
+      "min_offers": 5
+    },
+    "ethiopia": {
+      "min_offers": 5
     }
   }
 }
