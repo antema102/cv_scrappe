@@ -15,20 +15,20 @@
     "Rien n'est jamais créé, copié ni supprimé à partir de ce fichier : seulement lu."
   ],
   "_transition": [
-    "État au 26/11/2026 : tous les pays sur my_custom_profile_facebook, donc l'un après l'autre (comme avant).",
-    "EXCEPTION TEMPORAIRE voulue : Madagascar, Maurice, Sénégal et Tunisie partagent le profil du Cameroun (même",
-    "  compte Facebook), jamais en même temps, jusqu'à la création de leur compte dédié.",
-    "Bascules prévues, une ligne à changer chacune, après connexion (pages.py --login-only --country <code> --profile",
-    "  <profil>) et vérification (profile_inventory.py --propose <code>=<profil> --live) :",
-    "  madagascar -> my_custom_profile_facebook_madagascar  nouveau compte (prioritaire : pays le plus long)",
+    "État au 26/11/2026 au soir : madagascar sur son propre profil (my_custom_profile_facebook_madagascar, compte",
+    "  dédié, vérifié avec profile_inventory.py --live : session connectée, membre des 6 groupes scrapés) ; il tourne",
+    "  en parallèle des autres pays.",
+    "EXCEPTION TEMPORAIRE voulue : Cameroun, Maurice, Sénégal et Tunisie partagent my_custom_profile_facebook (même",
+    "  compte Facebook), l'un après l'autre, jusqu'à la création de leur compte dédié.",
+    "Bascules prévues, une ligne à changer chacune, après vérification (profile_inventory.py --live) :",
     "  maurice    -> my_custom_profile_facebook_maurice     nouveau compte",
     "  tunisie    -> my_custom_profile_facebook_tunisie     nouveau compte",
-    "  senegal    -> my_custom_profile_facebook_senegal     nouveau compte (le plus petit : 3 groupes, aucune page)",
-    "my_custom_profile_facebook_share_10 reste à la publication (décision du 26/11/2026) : jamais pour le scraping."
+    "  senegal    -> profil dédié à décider (my_custom_profile_facebook_share_10 reste un compte de publication)",
+    "Fait le 26/11/2026 : madagascar -> my_custom_profile_facebook_madagascar (nouveau compte)."
   ],
   "countries": {
     "cameroun": "my_custom_profile_facebook",
-    "madagascar": "my_custom_profile_facebook",
+    "madagascar": "my_custom_profile_facebook_madagascar",
     "maurice": "my_custom_profile_facebook",
     "senegal": "my_custom_profile_facebook",
     "tunisie": "my_custom_profile_facebook"
