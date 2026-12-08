@@ -55,7 +55,7 @@ Cinq cas que la spec implique sans les nommer. Chacun a son test dans la tâche 
 
 ---
 
-### Tâche 1 : squelette et réglages
+### Task 1: squelette et réglages
 
 **Fichiers :**
 - Créer : `whatsapp_script/_paths.py`, `whatsapp_script/wa_settings.py`, `whatsapp_script/channels.json`
@@ -142,7 +142,7 @@ git add whatsapp_script/_paths.py whatsapp_script/wa_settings.py whatsapp_script
 git commit -m "whatsapp_script : réglages des chaînes WhatsApp par pays"
 ```
 
-### Tâche 2 : suivi des publications par chaîne
+### Task 2: suivi des publications par chaîne
 
 **Fichiers :**
 - Créer : `whatsapp_script/wa_state.py`
@@ -200,7 +200,7 @@ Run : `python -m unittest discover -s whatsapp_script -p "test_wa_state.py" -v` 
 
 - [ ] **Étape 5 : commit** — `git commit -m "whatsapp_script : suivi des offres publiées par chaîne"`
 
-### Tâche 3 : sélection des offres et légende
+### Task 3: sélection des offres et légende
 
 **Fichiers :**
 - Créer : `whatsapp_script/wa_select.py`
@@ -273,7 +273,7 @@ Ordre : `share.select_offers` → fenêtre d'âge → les `max_posts` premières
 
 - [ ] **Étape 5 : commit** — `git commit -m "whatsapp_script : sélection des offres par chaîne et légende"`
 
-### Tâche 4 : affiche d'une offre
+### Task 4: affiche d'une offre
 
 **Fichiers :**
 - Créer : `whatsapp_script/wa_poster.py`
@@ -326,7 +326,7 @@ def test_render_offer_poster_creates_png(self):   # fichier présent, commence p
 
 - [ ] **Étape 6 : commit** — `git commit -m "whatsapp_script : affiche d'une offre"`
 
-### Tâche 5 : orchestration, erreurs et ligne de commande (sans Chrome)
+### Task 5: orchestration, erreurs et ligne de commande (sans Chrome)
 
 **Fichiers :**
 - Créer : `whatsapp_script/wa_errors.py`, `whatsapp_script/channels.py`
@@ -427,7 +427,7 @@ Attendu : au plus 20 légendes, les offres des 2 derniers jours, un chemin d'aff
 
 - [ ] **Étape 6 : commit** — `git commit -m "whatsapp_script : orchestration des publications, erreurs isolées, aperçu"`
 
-### Tâche 6 : session WhatsApp Web et relevé de la vraie interface (avec l'utilisateur)
+### Task 6: session WhatsApp Web et relevé de la vraie interface (avec l'utilisateur)
 
 **À faire avec l'utilisateur :** il faut son téléphone avec le **numéro dédié** et une **chaîne de test**
 dont ce numéro est administrateur. Sans eux, s'arrêter ici et le lui demander.
@@ -489,7 +489,7 @@ Attendu : l'utilisateur scanne le QR code, puis le message `[INFO] Session Whats
 - [ ] **Étape 5 : commit** — `git commit -m "whatsapp_script : session WhatsApp Web, --login et relevé de l'interface"`
   (sans les fichiers `debug/`, qui sont sous `downloaded_files/`, ignoré par git)
 
-### Tâche 7 : publication dans une chaîne (fausse page WhatsApp Web)
+### Task 7: publication dans une chaîne (fausse page WhatsApp Web)
 
 **Fichiers :**
 - Modifier : `whatsapp_script/wa_web.py`, `whatsapp_script/channels.py` (vraie session)
@@ -563,7 +563,7 @@ def test_publish_offer_send_ignored_raises(self):              # ?fail=send -> P
 
 - [ ] **Étape 6 : commit** — `git commit -m "whatsapp_script : publication d'une offre dans une chaîne WhatsApp Web"`
 
-### Tâche 8 : premier vrai passage, PM2 et documentation (avec l'utilisateur)
+### Task 8: premier vrai passage, PM2 et documentation (avec l'utilisateur)
 
 **Fichiers :**
 - Modifier : `whatsapp_script/channels.json` (vraies chaînes données par l'utilisateur), `ecosystem.config.js`
