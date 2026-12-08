@@ -39,6 +39,7 @@ import visuals
 import wa_poster
 import wa_select
 import wa_state
+import wa_web
 from countries import find_country, parse_countries
 from wa_errors import AccountRestricted, ChannelUnavailable, PostFailed, ProfileStop
 from wa_settings import SETTINGS_FILE, Channel, CountryChannels, SettingsError, load_settings
@@ -370,8 +371,15 @@ def main(argv: list[str] | None = None, open_session: SessionFactory | None = No
         print("[INFO] Aucune chaîne WhatsApp à servir (whatsapp_script/channels.json)")
         return 1 if errors else 0
     if args.login:
-        print("[ERREUR] --login pas encore disponible")
-        return 1
+        profiles = list(dict.fromkeys(item.profile for item in selected))
+        results = []
+        for profile in profiles:
+            try:
+                results.append(wa_web.login(profile))
+            except ProfileStop as exc:
+                print(f"[ERREUR] {exc}")
+                results.append(False)
+        return 0 if all(results) and not errors else 1
     if args.preview:
         code, reports = run(selected, args, open_session or _no_session)
         print_summary(reports)

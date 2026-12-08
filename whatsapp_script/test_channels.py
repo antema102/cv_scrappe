@@ -261,6 +261,16 @@ class ChannelsRunTest(unittest.TestCase):
         self.assertFalse(wa_state.state_path("madagascar").exists())
         render.assert_called_once()
 
+    def test_login_opens_each_profile_once(self) -> None:
+        path = Path(self._dir.name) / "channels.json"
+        path.write_text(json.dumps({"countries": {
+            "madagascar": {"channels": [{"name": "A"}, {"name": "B"}]},
+            "cameroun": {"channels": [{"name": "C"}], "profile": "my_custom_profile_whatsapp_cm"}}}), encoding="utf-8")
+        with mock.patch("channels.wa_web.login", return_value=True) as login, redirect_stdout(io.StringIO()):
+            self.assertEqual(main(["--login", "--settings-file", str(path)]), 0)
+        self.assertEqual([c.args[0] for c in login.call_args_list],
+                         ["my_custom_profile_whatsapp", "my_custom_profile_whatsapp_cm"])
+
     def test_second_run_refused_while_lock_held(self) -> None:
         path = Path(self._dir.name) / "channels.json"
         path.write_text(json.dumps({"countries": {"madagascar": {"channels": [{"name": "A"}]}}}), encoding="utf-8")
