@@ -7,7 +7,7 @@
     "  Le compte WhatsApp du profil doit être administrateur de la chaîne.",
     "profile : profil Chrome du compte WhatsApp (défaut my_custom_profile_whatsapp ; jamais un my_custom_profile_facebook*).",
     "  Connexion (QR code) : python whatsapp_script/channels.py --login",
-    "max_posts_per_run : publications au plus par chaîne et par passage (défaut 20) ; le reste part au passage suivant.",
+    "max_posts_per_run : publications au plus par chaîne et par passage (défaut 20, 0 = sans plafond) ; le reste part au passage suivant.",
     "max_age_days : seulement les offres créées depuis au plus N jours (défaut 2, 0 = sans limite).",
     "api_name : paramètre pays de l'API WipWork si différent du nom français.",
     "La ligne de commande (--max-posts, --max-age-days) l'emporte sur ce fichier ; un pays l'emporte sur defaults.",
