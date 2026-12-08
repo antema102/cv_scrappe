@@ -1,0 +1,18 @@
+{
+  "_aide": [
+    "Chaînes WhatsApp où whatsapp_script/channels.py publie les offres WipWork, par pays.",
+    "Clé de pays : code, nom ou ISO3 (python facebook_script/countries.py). Un pays publie dès qu'il a une chaîne.",
+    "channels : liste de {\"name\": nom EXACT de la chaîne dans WhatsApp (vérifié avant chaque publication),",
+    "  \"link\": lien d'invitation https://whatsapp.com/channel/... (facultatif ; garde le suivi si la chaîne est renommée)}.",
+    "  Le compte WhatsApp du profil doit être administrateur de la chaîne.",
+    "profile : profil Chrome du compte WhatsApp (défaut my_custom_profile_whatsapp ; jamais un my_custom_profile_facebook*).",
+    "  Connexion (QR code) : python whatsapp_script/channels.py --login",
+    "max_posts_per_run : publications au plus par chaîne et par passage (défaut 20) ; le reste part au passage suivant.",
+    "max_age_days : seulement les offres créées depuis au plus N jours (défaut 2, 0 = sans limite).",
+    "api_name : paramètre pays de l'API WipWork si différent du nom français.",
+    "La ligne de commande (--max-posts, --max-age-days) l'emporte sur ce fichier ; un pays l'emporte sur defaults.",
+    "Exemple : \"madagascar\": {\"channels\": [{\"name\": \"WipWork Emploi Madagascar\", \"link\": \"https://whatsapp.com/channel/0029Va...\"}]}"
+  ],
+  "defaults": {},
+  "countries": {}
+}
