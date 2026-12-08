@@ -297,6 +297,7 @@ demanderait une (session perdue) arrête le profil avec un message.
 - 04/12/2026 : **une publication par offre**, chacune avec son affiche, plafonnée par passage (le surplus part
   au passage suivant).
 - 04/12/2026 : approche **A**, WhatsApp Web piloté dans Chrome.
+- 08/12/2026 : chaque chaîne est écrite sous **son pays** et ne reçoit que les offres de ce pays ; seulement les **nouvelles** offres (fenêtre de 2 jours), jamais le stock déjà en ligne.
 
 ## 7. Choix laissés au développeur, ou faits par l'auteur de ce document
 
