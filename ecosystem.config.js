@@ -40,5 +40,26 @@ module.exports = {
       error_file: "logs/fb-share-groups.err.log",
       time: true,
     },
+    {
+      // Offres WipWork -> chaînes WhatsApp de chaque pays (whatsapp_script/channels.json), toutes les 8 h, sans
+      // fenêtre. Indépendante de fb-share-groups : autre profil Chrome (my_custom_profile_whatsapp), autres fichiers.
+      // Démarrage (publie tout de suite, puis à 7 h, 15 h et 23 h heure du serveur) :
+      //   pm2 start ecosystem.config.js --only wa-share-channels && pm2 save
+      name: "wa-share-channels",
+      cwd: __dirname,
+      script: "python",
+      args: "whatsapp_script/channels.py",
+      interpreter: "none",
+      autorestart: false,
+      cron_restart: "0 7,15,23 * * *",
+      watch: false,
+      env: {
+        PYTHONUNBUFFERED: "1",
+        PYTHONIOENCODING: "utf-8",
+      },
+      out_file: "logs/wa-share-channels.out.log",
+      error_file: "logs/wa-share-channels.err.log",
+      time: true,
+    },
   ],
 };

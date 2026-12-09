@@ -61,7 +61,13 @@ QR_CONFIRMATIONS = 2  # QR code vu deux fois de suite (2 s d'écart) = session p
 #   dans la zone de saisie n'est pas celui-là : jamais utilisé ;
 # - aperçu de l'image : légende role=textbox aria-label « Ajouter une légende »
 #   (data-testid media-caption-input-container), bouton « Envoyer 1 élément sélectionné » ; la zone de saisie de la
-#   chaîne reste dans la page dessous ; Échap ouvre « Abandonner la sélection ? » (« Abandonner » / « Annuler »).
+#   chaîne reste dans la page dessous ; Échap ouvre « Abandonner la sélection ? » (« Abandonner » / « Annuler »), et la
+#   légende abandonnée reste en BROUILLON dans la zone de saisie (reprise comme légende de l'image suivante) ;
+# - message publié (1er vrai envoi, 09/12/2026) : [role="row"] de #main avec l'image et la légende, coche « Envoyé »
+#   (aria-label « Envoyé », svg <title>wds-ic-delivered</title>) ; l'horloge d'un envoi en cours n'a pas été vue
+#   (envoi immédiat) : reconnue par « time / clock / pending / en attente » ;
+# - le menu « Joindre » se réarrange juste après son ouverture : un clic sur la position lue trop tôt est tombé sur
+#   « Caméra » (« Autoriser la caméra »), d'où _steady.
 CHANNELS_TAB_LABEL = "Chaînes"
 CHANNEL_ITEM_PREFIX = "Chaîne "
 COMPOSER_PREFIX = "Écrivez un message à"
