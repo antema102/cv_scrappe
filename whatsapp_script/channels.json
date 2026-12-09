@@ -18,7 +18,31 @@
     "madagascar": {
       "channels": [
         {
-          "name": "Wipwork MDG",
+          "name": "Wipwork Madagascar",
+          "link": ""
+        }
+      ]
+    },
+    "cameroun": {
+      "channels": [
+        {
+          "name": "Wipwork Cameroun",
+          "link": ""
+        }
+      ]
+    },
+    "algerie": {
+      "channels": [
+        {
+          "name": "Wipwork Algérie",
+          "link": ""
+        }
+      ]
+    },
+    "tunisie": {
+      "channels": [
+        {
+          "name": "Wipwork Tunisie",
           "link": ""
         }
       ]
