@@ -3,7 +3,8 @@
 # Distinct de share_groups.txt (groupes où l'on PUBLIE). Un groupe ne doit être listé que pour un seul pays.
 
 https://www.facebook.com/groups/2367943963509691
-https://www.facebook.com/groups/recrutement.emploi.madagascar/
+# recrutement.emploi.madagascar = 414326263961327 (même groupe, nom personnalisé) : retiré le 09/12/2026,
+# il était scrapé deux fois et ses offres publiées en double. Ne lister qu'une adresse par groupe.
 https://www.facebook.com/groups/414326263961327/
 https://www.facebook.com/groups/255276743595594/
 https://www.facebook.com/groups/984150507256574/
