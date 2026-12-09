@@ -1179,6 +1179,35 @@ def offer_type(offer: dict[str, Any]) -> str:
     return "stage" if STAGE_TITLE_RE.search(title) else "emploi"
 
 
+def analyzed_posts(country: CountryProfile) -> tuple[list[tuple[dict[str, Any], dict[str, Any]]], dict[str, str], int]:
+    """
+    Publications analysées de toutes les sources du pays (ordre du registre `pages_<pays>.json`), avec leur entrée de
+    registre ; (publications, doublon de pfbid -> publication gardée, nombre de publications vues dans une source
+    précédente).
+    Une même publication (même post_id) peut être lue dans plusieurs sources : même groupe listé sous son nom
+    personnalisé et son id numérique, profil qui publie dans un groupe. Elle ne compte qu'une fois (1re source du
+    registre) : sinon dedupe_offers la prenait pour deux offres identiques d'UNE publication, jamais regroupées, et
+    publiait chaque offre deux fois (« fb-post-<id> » et « fb-post-<id>-r2 », vu le 25/11/2026 : 12 offres sur 142).
+    """
+    pages = _read_json(pages_dir() / f"pages_{country.code}.json")
+    posts: list[tuple[dict[str, Any], dict[str, Any]]] = []
+    duplicate_posts: dict[str, str] = {}
+    seen: set[str] = set()
+    repeated = 0
+    for page_id in country_page_ids(country):
+        entry = pages[page_id]
+        store = fb.PostStore(source_target(page_id, entry).posts_file)
+        kept, duplicates = canonical_posts([post for post in store.posts() if "analysis" in post])  # doublons de pfbid exclus
+        fresh = [post for post in kept if post["post_id"] not in seen]
+        repeated += len(kept) - len(fresh)
+        seen.update(post["post_id"] for post in fresh)
+        if entry.get("kind") == "group":
+            fresh = [_without_page_owner(post) for post in fresh]  # un groupe n'est jamais l'employeur des offres relayées
+        posts += [(post, entry) for post in fresh]
+        duplicate_posts.update(duplicates)
+    return posts, duplicate_posts, repeated
+
+
 def consolidate(
     country: CountryProfile, offer_types: tuple[str, ...] | list[str] = DEFAULT_OFFER_TYPES, require_contact: bool = False,
     excluded_companies: list[str] | None = None, exclude_relay_companies: bool = True, exclude_suspicious: bool = True,
@@ -1202,17 +1231,9 @@ def consolidate(
     """
     blocklist = excluded_companies or []
     out = pages_dir()
-    pages = _read_json(out / f"pages_{country.code}.json")
-    posts: list[tuple[dict[str, Any], dict[str, Any]]] = []
-    duplicate_posts: dict[str, str] = {}
-    for page_id in country_page_ids(country):
-        entry = pages[page_id]
-        store = fb.PostStore(source_target(page_id, entry).posts_file)
-        kept, duplicates = canonical_posts([post for post in store.posts() if "analysis" in post])  # doublons de pfbid exclus
-        if entry.get("kind") == "group":
-            kept = [_without_page_owner(post) for post in kept]  # un groupe n'est jamais l'employeur des offres relayées
-        posts += [(post, entry) for post in kept]
-        duplicate_posts.update(duplicates)
+    posts, duplicate_posts, repeated = analyzed_posts(country)
+    if repeated:
+        print(f"\n[DOUBLON] {repeated} publication(s) lue(s) dans plusieurs sources (même post_id) : comptée(s) une fois")
     if not posts:
         print("\nConsolidation : aucune publication analysée pour l'instant.")
         return
