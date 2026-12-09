@@ -44,3 +44,6 @@ OLONA TALENT
 # les candidatures spontanées envoyées par cette pipeline.
 BANQUE MONDIALE
 WORLD BANK
+
+# Nos propres publications (post_groups.py) relues dans les groupes scrapés : jamais des offres d'employeur
+WIPWORK
