@@ -55,7 +55,7 @@ DEFAULT_DELAY_MAX = 120
 class Publisher(Protocol):
     def open_channel(self, channel: Channel) -> None: ...
 
-    def publish(self, image: Path, caption: str, on_publishing: Callable[[], None]) -> str: ...
+    def publish(self, image: Path | None, caption: str, on_publishing: Callable[[], None]) -> str: ...  # None = texte seul
 
 
 SessionFactory = Callable[[str, argparse.Namespace], AbstractContextManager[Publisher]]
@@ -224,7 +224,8 @@ class _Pass:
         print(f"\n===== {job.settings.country.code} / {job.channel.name} : {len(job.offers)} publication(s) =====")
         for offer in job.offers:
             try:
-                image = self.render(offer, job.channel.key, job.settings.country.lang, self.args.site_url, self.now().date())
+                image = "(sans affiche : --no-poster)" if self.args.no_poster else self.render(
+                    offer, job.channel.key, job.settings.country.lang, self.args.site_url, self.now().date())
             except visuals.VisualError as exc:
                 image = f"(affiche impossible : {exc})"
             print(f"\n--- affiche : {image}\n{wa_select.caption(offer, job.settings.country, self.args.site_url)}")
@@ -252,7 +253,8 @@ class _Pass:
                 return
             offer_id = str(offer["id"])
             try:
-                image = self.render(offer, job.channel.key, job.settings.country.lang, self.args.site_url, self.now().date())
+                image = None if self.args.no_poster else self.render(
+                    offer, job.channel.key, job.settings.country.lang, self.args.site_url, self.now().date())
             except visuals.VisualError as exc:
                 self._fail(job, offer, "poster_failed", f"affiche impossible : {exc}")
                 streak += 1
@@ -321,6 +323,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--max-age-days", type=int, help="offres créées depuis au plus N jours (défaut : channels.json, 2 ; 0 = sans limite)")
     parser.add_argument("--assisted", action="store_true", help="fenêtre visible, ENTRÉE avant chaque envoi")
     parser.add_argument("--visible", action="store_true", help="automatique, fenêtre Chrome visible")
+    parser.add_argument("--no-poster", action="store_true",
+                        help="texte seul (légende et lien), sans affiche ; l'offre compte comme publiée")
     parser.add_argument("--retry-blocked", action="store_true", help=f"ignore la pause de {ACCOUNT_BLOCK_HOURS} h d'un profil")
     parser.add_argument("--delay-min", type=float, default=DEFAULT_DELAY_MIN, help=f"pause minimale entre deux publications, s (défaut {DEFAULT_DELAY_MIN})")
     parser.add_argument("--delay-max", type=float, default=DEFAULT_DELAY_MAX, help=f"pause maximale entre deux publications, s (défaut {DEFAULT_DELAY_MAX})")

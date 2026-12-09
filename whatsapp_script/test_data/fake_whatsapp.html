@@ -104,8 +104,45 @@ function openChannel(name) {
       : "<button>Ne plus suivre</button>"}</footer></div>`;
   if (admin) {
     document.getElementById("attach").addEventListener("click", showMenu);
-    if (params.get("draft")) document.getElementById("composer").innerText = params.get("draft");
+    const composer = document.getElementById("composer");
+    if (params.get("draft")) composer.innerText = params.get("draft");
+    // message texte (sans image) : Entrée seule envoie, Maj+Entrée saute une ligne, bouton « Envoyer » avec du texte
+    composer.addEventListener("keydown", (e) => {
+      if (e.key !== "Enter") return;
+      e.preventDefault();
+      if (e.shiftKey) document.execCommand("insertLineBreak");
+      else sendText();
+    });
+    composer.addEventListener("paste", (e) => {
+      e.preventDefault();
+      if (params.get("paste") === "0") return;
+      insertLines(e.clipboardData.getData("text/plain"));
+    });
+    composer.addEventListener("input", toggleTextSend);
+    toggleTextSend();
   }
+}
+
+function toggleTextSend() {
+  const footer = document.querySelector("#main footer");
+  const button = document.getElementById("text-send");
+  if (composerText().trim() && !button) {
+    const send = el('<button aria-label="Envoyer" id="text-send">></button>');
+    send.addEventListener("click", sendText);
+    footer.appendChild(send);
+  } else if (!composerText().trim() && button) {
+    button.remove();
+  }
+}
+
+function sendText() {
+  if (window.__failSend) return;
+  const text = composerText();
+  if (!text.trim()) return;
+  window.__sent.push({image: false, caption: text});
+  document.getElementById("composer").innerText = "";
+  toggleTextSend();
+  addRow(text, "");
 }
 
 function composerText() {
@@ -215,8 +252,12 @@ function send() {
   const src = document.getElementById("pv-img").src;
   window.__sent.push({image: true, caption: text});
   closePreview();
+  addRow(text, `<img src="${src}" alt="" width="100" height="120">`);
+}
+
+function addRow(text, image) {
   const id = "true_" + window.__sent.length;
-  const row = el(`<div role="row"><div data-id="${id}"><img src="${src}" alt="" width="100" height="120">
+  const row = el(`<div role="row"><div data-id="${id}">${image}
     <div class="caption">${esc(text).replace(/\n/g, "<br>")}</div><span data-icon="msg-time"></span></div></div>`);
   document.getElementById("messages").appendChild(row);
   if (params.get("status") !== "clock") {

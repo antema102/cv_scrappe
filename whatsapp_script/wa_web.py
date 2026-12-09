@@ -320,6 +320,12 @@ COMPOSER_JS = r"""
   const box = [...document.querySelectorAll('[role="textbox"][aria-label]')]
     .find((el) => shown(el) && el.getAttribute('aria-label').startsWith(ARGS.prefix));
   if (!box) return JSON.stringify({ok: false});
+  if (ARGS.paste) {
+    box.focus();
+    const data = new DataTransfer();
+    data.setData('text/plain', ARGS.paste);
+    box.dispatchEvent(new ClipboardEvent('paste', {clipboardData: data, bubbles: true, cancelable: true}));
+  }
   if (ARGS.select) {
     box.focus();
     const range = document.createRange();
@@ -371,7 +377,10 @@ MESSAGES_JS = r"""
     clock.test(n.getAttribute('data-icon') || n.getAttribute('aria-label') || (n.tagName.toLowerCase() === 'title' ? n.textContent : '')));
   const preview = [...document.querySelectorAll('[role="textbox"]')].some((el) => shown(el) &&
     (el.getAttribute('aria-label') === ARGS.caption || el.getAttribute('data-testid') === 'media-caption-input-container'));
-  return JSON.stringify({count: hits.length, pending, preview});
+  // texte seul : la légende encore dans la zone de saisie de la chaîne = pas envoyée
+  const draft = [...document.querySelectorAll('[role="textbox"][aria-label]')].some((el) => shown(el) &&
+    el.getAttribute('aria-label').startsWith(ARGS.composer) && fold(el.innerText).includes(ARGS.marker));
+  return JSON.stringify({count: hits.length, pending, preview, draft});
 })()
 """
 
@@ -495,14 +504,18 @@ def clear_composer(sb: SB) -> bool:
     arrière, jamais envoyé.
     """
     for _ in range(4):
-        box = fb._run_js(sb, COMPOSER_JS, {"prefix": COMPOSER_PREFIX}) or {}
+        box = _composer(sb)
         if not box.get("ok") or not (box.get("text") or "").strip():
             return True
         _click(sb, box["x"], box["y"])
-        fb._run_js(sb, COMPOSER_JS, {"prefix": COMPOSER_PREFIX, "select": True})
+        _composer(sb, select=True)
         _press(sb, "Backspace", "Backspace", 8)
         sb.sleep(0.5)
     return False
+
+
+def _composer(sb: SB, **options: Any) -> dict[str, Any]:
+    return fb._run_js(sb, COMPOSER_JS, {"prefix": COMPOSER_PREFIX, **options}) or {}
 
 
 def _channel_state(sb: SB) -> dict[str, Any]:
@@ -597,26 +610,36 @@ def attach_image(sb: SB, image: Path) -> None:
         raise PostFailed("attach_failed", "aperçu de l'affiche jamais affiché")
 
 
-def fill_caption(sb: SB, caption: str) -> None:
-    """Légende collée d'un bloc, sinon tapée ligne à ligne avec Maj+Entrée ; jamais Entrée seule (elle enverrait)."""
-    box = _caption(sb)
+def _fill(sb: SB, read: Callable[..., dict[str, Any]], caption: str, where: str) -> None:
+    """Texte collé d'un bloc, sinon tapé ligne à ligne avec Maj+Entrée ; jamais Entrée seule (elle enverrait)."""
+    box = read(sb)
     if not box.get("ok"):
-        raise PostFailed("caption_failed", f"zone « {CAPTION_LABEL} » introuvable")
+        raise PostFailed("caption_failed", f"zone « {where} » introuvable")
     _click(sb, box["x"], box["y"])
-    _caption(sb, paste=caption)
+    read(sb, paste=caption)
     sb.sleep(FILL_WAIT)
-    if _caption_matches(_caption(sb).get("text", ""), caption):
+    if _caption_matches(read(sb).get("text", ""), caption):
         return
-    if _caption(sb, select=True).get("ok"):
+    if read(sb, select=True).get("ok"):
         _press(sb, "Backspace", "Backspace", 8)
         sb.sleep(0.3)
-    box = _caption(sb)
+    box = read(sb)
     if box.get("ok"):
         _click(sb, box["x"], box["y"])
         _type_lines(sb, caption)
         sb.sleep(FILL_WAIT)
-    if not _caption_matches(_caption(sb).get("text", ""), caption):
-        raise PostFailed("caption_failed", "légende mal saisie")
+    if not _caption_matches(read(sb).get("text", ""), caption):
+        raise PostFailed("caption_failed", f"texte mal saisi dans « {where} »")
+
+
+def fill_caption(sb: SB, caption: str) -> None:
+    """Légende de l'image jointe."""
+    _fill(sb, _caption, caption, CAPTION_LABEL)
+
+
+def fill_composer(sb: SB, caption: str) -> None:
+    """Texte seul (--no-poster), dans la zone de saisie de la chaîne."""
+    _fill(sb, _composer, caption, COMPOSER_PREFIX)
 
 
 def _marker(caption: str) -> str:
@@ -626,7 +649,7 @@ def _marker(caption: str) -> str:
 
 
 def _messages(sb: SB, marker: str) -> dict[str, Any]:
-    return fb._run_js(sb, MESSAGES_JS, {"marker": marker, "caption": CAPTION_LABEL}) or {}
+    return fb._run_js(sb, MESSAGES_JS, {"marker": marker, "caption": CAPTION_LABEL, "composer": COMPOSER_PREFIX}) or {}
 
 
 def _ask(prompt: str) -> str:
@@ -639,8 +662,11 @@ def _ask(prompt: str) -> str:
         raise ProfileStop("mode assisté sans terminal : relancez dans un terminal, ou sans --assisted") from None
 
 
-def _confirm_send(sb: SB, marker: str, before: int) -> str:
-    """posted (message visible sans horloge), unknown (horloge à l'échéance, ou aperçu fermé sans message visible)."""
+def _confirm_send(sb: SB, marker: str, before: int, text_only: bool = False) -> str:
+    """
+    posted (message visible sans horloge), unknown (horloge à l'échéance, ou texte parti de l'éditeur sans message
+    visible) ; send_failed si l'aperçu (texte seul : le texte dans la zone de saisie) est toujours là.
+    """
     deadline = time.monotonic() + CONFIRM_TIMEOUT
     while True:
         _check_restriction(sb)
@@ -652,17 +678,20 @@ def _confirm_send(sb: SB, marker: str, before: int) -> str:
         sb.sleep(1)
     if int(state.get("count") or 0) > before:
         return "unknown"
-    if state.get("preview"):
-        raise PostFailed("send_failed", f"« {SEND_PREFIX} » sans effet : l'aperçu est resté ouvert {CONFIRM_TIMEOUT} s")
+    if state.get("draft" if text_only else "preview"):
+        where = "le texte est resté dans la zone de saisie" if text_only else "l'aperçu est resté ouvert"
+        raise PostFailed("send_failed", f"« {SEND_PREFIX} » sans effet : {where} {CONFIRM_TIMEOUT} s")
     if session_state(sb) == "qr":
         raise ProfileStop(LOST_SESSION)
     return "unknown"  # aperçu parti mais message introuvable : peut-être publié, jamais refait
 
 
-def publish_offer(sb: SB, image: Path, caption: str, on_publishing: Callable[[], None], assisted: bool = False) -> str:
+def publish_offer(sb: SB, image: Path | None, caption: str, on_publishing: Callable[[], None],
+                  assisted: bool = False) -> str:
     """
-    Une offre dans la chaîne ouverte : affiche, légende, (ENTRÉE si assisted), on_publishing() juste avant le clic
-    sur « Envoyer », puis confirmation. Échec : capture dans debug/<affiche>.png, aperçu abandonné, exception relancée.
+    Une offre dans la chaîne ouverte : affiche et légende (image None = texte seul dans la zone de saisie),
+    (ENTRÉE si assisted), on_publishing() juste avant le clic sur « Envoyer », puis confirmation. Échec : capture dans
+    debug/<affiche>.png (texte seul : debug/texte_<lien>.png), aperçu abandonné, brouillon effacé, exception relancée.
     """
     if session_state(sb) == "qr":
         raise ProfileStop(LOST_SESSION)
@@ -672,24 +701,33 @@ def publish_offer(sb: SB, image: Path, caption: str, on_publishing: Callable[[],
         _settle_dialogs(sb)
         if not clear_composer(sb):
             raise PostFailed("draft_not_cleared", "brouillon impossible à effacer dans la zone de saisie de la chaîne")
-        attach_image(sb, image)
-        fill_caption(sb, caption)
+        if image is None:
+            fill_composer(sb, caption)
+        else:
+            attach_image(sb, image)
+            fill_caption(sb, caption)
         if assisted:
-            answer = _ask("  [ASSISTÉ] Affiche et légende prêtes dans la fenêtre : ENTRÉE = envoyer, "
-                          "s = passer cette offre, q = arrêter : ")
+            answer = _ask(f"  [ASSISTÉ] {'Texte prêt' if image is None else 'Affiche et légende prêtes'} dans la fenêtre : "
+                          "ENTRÉE = envoyer, s = passer cette offre, q = arrêter : ")
             if answer == "q":
                 raise ProfileStop("arrêté en mode assisté")
             if answer == "s":
                 raise PostFailed("skipped", "passée en mode assisté")
-        if not (send := _steady(sb, MENU_TIMEOUT, prefix=SEND_PREFIX)):
+        send = _steady(sb, MENU_TIMEOUT, prefix=SEND_PREFIX)
+        if send is None and image is not None:
             raise PostFailed("send_failed", f"bouton « {SEND_PREFIX} » introuvable")
         before = int(_messages(sb, marker).get("count") or 0)
         on_publishing()
-        _click(sb, send["x"], send["y"])
-        return _confirm_send(sb, marker, before)
+        if send is not None:
+            _click(sb, send["x"], send["y"])
+        else:  # texte seul sans bouton reconnu : Entrée dans la zone de saisie (texte vérifié, envoi voulu)
+            print(f"  [INFO] Bouton « {SEND_PREFIX} » introuvable : envoi du texte par Entrée")
+            _press(sb, "Enter", "Enter", 13, "\r")
+        return _confirm_send(sb, marker, before, text_only=image is None)
     except (PostFailed, AccountRestricted) as exc:
         if getattr(exc, "reason", "") != "skipped":
-            save_diagnostics(sb, image.stem, getattr(exc, "reason", "account_restricted"))
+            name = image.stem if image is not None else f"texte_{marker[-60:]}"
+            save_diagnostics(sb, name, getattr(exc, "reason", "account_restricted"))
         _abandon(sb)
         raise
     except ProfileStop:
@@ -717,7 +755,7 @@ class WaPublisher:
             save_diagnostics(self.sb, f"chaine_{channel.key}", exc.reason)
             raise
 
-    def publish(self, image: Path, caption: str, on_publishing: Callable[[], None]) -> str:
+    def publish(self, image: Path | None, caption: str, on_publishing: Callable[[], None]) -> str:
         return publish_offer(self.sb, image, caption, on_publishing, self.assisted)
 
 

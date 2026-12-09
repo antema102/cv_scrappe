@@ -136,6 +136,27 @@ class FakeWhatsAppTest(unittest.TestCase):
         self.assertEqual(self.sent(), [{"image": True, "caption": CAPTION}])  # un seul message, jamais envoyé trop tôt
         self.assertFalse(self.js("window.__cameraAsked"))  # menu cliqué une fois immobile, jamais « Caméra »
 
+    def test_publish_text_only_posts_caption_without_image(self) -> None:
+        self.open()
+        calls: list = []
+        status = self.wa_web.publish_offer(self.sb, None, CAPTION, lambda: calls.append("publishing"))
+        self.assertEqual((status, calls), ("posted", ["publishing"]))
+        self.assertEqual(self.sent(), [{"image": False, "caption": CAPTION}])  # un seul message, jamais envoyé trop tôt
+        self.assertFalse(self.js("window.__cameraAsked"))
+
+    def test_publish_text_only_typed_with_shift_enter_when_paste_ignored(self) -> None:
+        self.open("?paste=0")
+        self.assertEqual(self.wa_web.publish_offer(self.sb, None, CAPTION, lambda: None), "posted")
+        self.assertEqual(self.sent(), [{"image": False, "caption": CAPTION}])
+
+    def test_publish_text_only_send_ignored_raises_and_clears_composer(self) -> None:
+        self.open("?fail=send")
+        with self.assertRaises(PostFailed) as ctx:
+            self.wa_web.publish_offer(self.sb, None, CAPTION, lambda: None)
+        self.assertEqual(ctx.exception.reason, "send_failed")
+        self.assertEqual(self.sent(), [])
+        self.assertEqual(self.js("document.querySelector('#composer').innerText.trim()"), "")
+
     def test_caption_left_in_draft_by_a_failure_is_not_reused(self) -> None:
         with self.assertRaises(PostFailed):
             self.publish("?fail=send")

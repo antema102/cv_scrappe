@@ -63,6 +63,7 @@ class FakeWorld:
         self.effects: dict[str, list] = {}  # profil -> effets successifs ; vide = "posted"
         self.offers: dict[str, object] = {}  # api_name -> liste d'offres ou exception
         self.render_errors: set[str] = set()
+        self.images: list = []  # image passée à chaque publish (None = texte seul)
 
     def open_session(self, profile: str, args: object):
         world = self
@@ -76,7 +77,8 @@ class FakeWorld:
                     raise world.open_errors[channel.name]
                 self.channel = channel.name
 
-            def publish(self, image: Path, caption: str, on_publishing):
+            def publish(self, image: Path | None, caption: str, on_publishing):
+                world.images.append(image)
                 effects = world.effects.get(profile) or []
                 effect = effects.pop(0) if effects else "posted"
                 if isinstance(effect, Before):
@@ -145,6 +147,16 @@ class ChannelsRunTest(unittest.TestCase):
         self.assertEqual(code, 0)
         self.sleep.assert_called_once()
         self.assertTrue(60 <= self.sleep.call_args.args[0] <= 120)
+
+    def test_no_poster_publishes_text_only_and_marks_state(self) -> None:
+        self.world.offers["Madagascar"] = [offer(1)]
+        render = mock.Mock(side_effect=self.world.render)
+        with redirect_stdout(io.StringIO()):
+            code, _ = run([settings("madagascar", "p1", "A")], parse_args(["--no-poster"]), self.world.open_session,
+                          fetch=self.world.fetch, render=render, sleep=self.sleep, now=lambda: NOW)
+        render.assert_not_called()
+        self.assertEqual((code, self.world.images), (0, [None]))
+        self.assertEqual(self.state()["A"]["posted"]["o1"]["status"], "posted")
 
     def test_publishing_marker_written_before_publish(self) -> None:
         seen = []
