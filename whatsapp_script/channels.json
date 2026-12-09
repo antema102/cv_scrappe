@@ -1,0 +1,58 @@
+{
+  "_aide": [
+    "Chaînes WhatsApp où whatsapp_script/channels.py publie les offres WipWork, par pays.",
+    "Clé de pays : code, nom ou ISO3 (python facebook_script/countries.py). Un pays publie dès qu'il a une chaîne.",
+    "channels : liste de {\"name\": nom EXACT de la chaîne dans WhatsApp (vérifié avant chaque publication),",
+    "  \"link\": lien d'invitation https://whatsapp.com/channel/... (facultatif ; garde le suivi si la chaîne est renommée)}.",
+    "  Le compte WhatsApp du profil doit être administrateur de la chaîne.",
+    "profile : profil Chrome du compte WhatsApp (défaut my_custom_profile_whatsapp ; jamais un my_custom_profile_facebook*).",
+    "  Connexion (QR code) : python whatsapp_script/channels.py --login",
+    "max_posts_per_run : publications au plus par chaîne et par passage (défaut 20, 0 = sans plafond) ; le reste part au passage suivant.",
+    "max_age_days : offres « nouvelles » = créées depuis au plus N jours (défaut 2, 0 = sans limite) ; toujours publiées en premier.",
+    "min_posts_per_day : minimum de publications par chaîne et par jour (défaut 30, 0 = seulement les nouvelles offres).",
+    "  Si les nouvelles offres ne suffisent pas, complété par des offres plus anciennes encore valides (les plus récentes d'abord),",
+    "  réparti sur passes_per_day passages (défaut 3 = les 3 passages PM2 de 7 h, 15 h, 23 h : 10 publications par passage).",
+    "  Une offre n'est jamais publiée deux fois dans la même chaîne : quand le stock d'anciennes offres est épuisé, seules les nouvelles partent.",
+    "api_name : paramètre pays de l'API WipWork si différent du nom français.",
+    "La ligne de commande (--max-posts, --max-age-days, --min-posts-per-day) l'emporte sur ce fichier ; un pays l'emporte sur defaults.",
+    "Exemple : \"madagascar\": {\"channels\": [{\"name\": \"WipWork Emploi Madagascar\", \"link\": \"https://whatsapp.com/channel/0029Va...\"}]}"
+  ],
+  "defaults": {
+    "min_posts_per_day": 30,
+    "passes_per_day": 3
+  },
+  "countries": {
+    "madagascar": {
+      "channels": [
+        {
+          "name": "Wipwork Madagascar",
+          "link": ""
+        }
+      ]
+    },
+    "cameroun": {
+      "channels": [
+        {
+          "name": "Wipwork Cameroun",
+          "link": ""
+        }
+      ]
+    },
+    "algerie": {
+      "channels": [
+        {
+          "name": "Wipwork Algérie",
+          "link": ""
+        }
+      ]
+    },
+    "tunisie": {
+      "channels": [
+        {
+          "name": "Wipwork Tunisie",
+          "link": ""
+        }
+      ]
+    }
+  }
+}
