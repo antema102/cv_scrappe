@@ -17,7 +17,8 @@
   "defaults": {},
   "countries": {
     "madagascar": {
-      "profile": "my_custom_profile_facebook_share"
+      "profile": "my_custom_profile_facebook_share",
+      "whatsapp_url": "https://whatsapp.com/channel/0029Vb9JjRC5q08Xy6CR7N00"
     },
     "cameroun": {
       "profile": "my_custom_profile_facebook_share_cameroun",
@@ -27,13 +28,18 @@
       "whatsapp_url": "https://whatsapp.com/channel/0029VbESw1CIHphFRSpVvm0x"
     },
     "cote_ivoire": {
-      "min_offers": 5
+      "min_offers": 5,
+      "whatsapp_url": "https://whatsapp.com/channel/0029VbEJ8DDE50UYuikJQa0T"
     },
     "burkina": {
       "min_offers": 5
     },
     "algerie": {
-      "min_offers": 5
+      "min_offers": 5,
+      "whatsapp_url": "https://whatsapp.com/channel/0029VbE1SgwHVvTaSlCPZX1n"
+    },
+    "tunisie": {
+      "whatsapp_url": "https://whatsapp.com/channel/0029Vb9gjSrBA1f5QQM8pb1H"
     },
     "ethiopia": {
       "min_offers": 5
