@@ -34,10 +34,38 @@ from seleniumbase import SB
 from wa_errors import ProfileStop
 
 WA_URL = "https://web.whatsapp.com"
-APP_READY_TIMEOUT = 60
+APP_READY_TIMEOUT = 120  # 49 s mesurés au premier chargement après connexion (09/12/2026)
 LOGIN_TIMEOUT = 300  # s pour scanner le QR code
 LOGIN_SYNC_WAIT = 15  # s laissées à WhatsApp après la connexion (clés enregistrées dans le profil)
 QR_CONFIRMATIONS = 2  # QR code vu deux fois de suite (2 s d'écart) = session perdue, pas un affichage furtif
+
+# Libellés relevés sur le vrai WhatsApp Web le 09/12/2026 (Chrome en français, compte administrateur de la chaîne
+# « Wipwork MDG ») ; la session est toujours ouverte avec locale="fr" :
+# - au démarrage, boîte « Nouveautés sur WhatsApp Web » (boutons « Fermer » / « Continuer ») par-dessus tout ;
+# - barre de gauche : bouton « Chaînes » ; liste : élément role=button, aria-label « Chaîne <nom> » (les chaînes
+#   suggérées, « Suivre », n'ont pas cet aria-label) ;
+# - 1re ouverture de l'onglet sur un nouveau compte : « Suivez vos centres d'intérêt sur les chaînes WhatsApp »,
+#   « Fermer » / « Accepter et continuer » — conditions acceptées par l'utilisateur lui-même, jamais par le script ;
+# - en-tête de la chaîne : [data-testid="conversation-info-header-chat-title-name"] (« Wipwork MDG »), puis
+#   « 1 follower » ; zone de saisie d'administrateur : role=textbox, aria-label « Écrivez un message à <nom> »,
+#   aria-placeholder « Entrez une actu » (absente pour un simple abonné) ;
+# - « Joindre » (à gauche de la zone de saisie) ouvre un menu : « Photos et vidéos », « Caméra », « Question »,
+#   « Sondage », « Quiz », « Nouveau sticker » (button role=menuitem) ; le champ fichier
+#   (accept "image/*,video/mp4,…") est créé au clic sur « Photos et vidéos ». Le champ accept="image/*" déjà présent
+#   dans la zone de saisie n'est pas celui-là : jamais utilisé ;
+# - aperçu de l'image : légende role=textbox aria-label « Ajouter une légende »
+#   (data-testid media-caption-input-container), bouton « Envoyer 1 élément sélectionné » ; la zone de saisie de la
+#   chaîne reste dans la page dessous ; Échap ouvre « Abandonner la sélection ? » (« Abandonner » / « Annuler »).
+CHANNELS_TAB_LABEL = "Chaînes"
+CHANNEL_ITEM_PREFIX = "Chaîne "
+COMPOSER_PREFIX = "Écrivez un message à"
+ATTACH_LABEL = "Joindre"
+PHOTOS_LABEL = "Photos et vidéos"
+CAPTION_LABEL = "Ajouter une légende"
+SEND_PREFIX = "Envoyer"
+DISCARD_LABEL = "Abandonner"
+STARTUP_DIALOG_LABELS = ("Fermer", "Continuer")
+CHANNEL_TERMS_PATTERN = r"accepter et continuer|centres d.interet sur les chaines"
 
 # État de la page : application chargée (liste des discussions), QR code (non connecté) ou chargement
 SESSION_JS = r"""
@@ -68,7 +96,7 @@ VISIBLE_JS = r"""
   const last = messages[messages.length - 1];
   return JSON.stringify({
     url: location.href, title: document.title,
-    buttons: pick('button, [role="button"], [role="tab"], [role="menuitem"], [role="listitem"], [data-icon]', 150),
+    buttons: pick('button, [role="button"], [role="tab"], [role="menuitem"], [role="listitem"], [data-icon]', 400),
     editables: pick('[contenteditable="true"], textarea, input:not([type="file"])', 20),
     files: [...document.querySelectorAll('input[type="file"]')].map((el) => ({accept: el.accept, multiple: el.multiple})),
     dialogs: pick('[role="dialog"], [role="alert"], [data-animate-modal-popup]', 10),

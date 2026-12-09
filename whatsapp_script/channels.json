@@ -14,5 +14,14 @@
     "Exemple : \"madagascar\": {\"channels\": [{\"name\": \"WipWork Emploi Madagascar\", \"link\": \"https://whatsapp.com/channel/0029Va...\"}]}"
   ],
   "defaults": {},
-  "countries": {}
+  "countries": {
+    "madagascar": {
+      "channels": [
+        {
+          "name": "Wipwork MDG",
+          "link": ""
+        }
+      ]
+    }
+  }
 }
