@@ -100,6 +100,10 @@ class FakeWhatsAppTest(unittest.TestCase):
         self.open("?startup=1")
         self.assertTrue(self.js("!!document.querySelector('#composer')"))
 
+    def test_open_channel_clears_composer_draft(self) -> None:
+        self.open("?draft=brouillon%20https://www.wipwork.com/jobs/test-non-envoye")
+        self.assertEqual(self.js("document.querySelector('#composer').innerText.trim()"), "")
+
     def test_open_channel_not_found(self) -> None:
         with self.assertRaises(ChannelUnavailable) as ctx:
             self.open(channel=Channel("Inconnue"))
@@ -130,6 +134,16 @@ class FakeWhatsAppTest(unittest.TestCase):
         status, calls = self.publish()
         self.assertEqual((status, calls), ("posted", ["publishing"]))
         self.assertEqual(self.sent(), [{"image": True, "caption": CAPTION}])  # un seul message, jamais envoyé trop tôt
+        self.assertFalse(self.js("window.__cameraAsked"))  # menu cliqué une fois immobile, jamais « Caméra »
+
+    def test_caption_left_in_draft_by_a_failure_is_not_reused(self) -> None:
+        with self.assertRaises(PostFailed):
+            self.publish("?fail=send")
+        self.js("window.__failSend = false")
+        status = self.wa_web.publish_offer(self.sb, self.image, CAPTION, lambda: None)
+        self.assertEqual(status, "posted")
+        self.assertEqual(self.sent(), [{"image": True, "caption": CAPTION}])
+        self.assertEqual(self.js("document.querySelector('#composer').innerText.trim()"), "")
 
     def test_publish_offer_types_caption_with_shift_enter_when_paste_ignored(self) -> None:
         status, _ = self.publish("?paste=0")

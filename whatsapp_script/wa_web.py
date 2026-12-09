@@ -70,7 +70,8 @@ PHOTOS_LABEL = "Photos et vidéos"
 CAPTION_LABEL = "Ajouter une légende"
 SEND_PREFIX = "Envoyer"
 DISCARD_LABEL = "Abandonner"
-STARTUP_DIALOG_LABELS = ("Fermer", "Continuer")
+# « OK » : « Autoriser la caméra », ouverte le 09/12/2026 par un clic tombé sur « Caméra » (menu pas encore immobile)
+STARTUP_DIALOG_LABELS = ("Fermer", "Continuer", "OK")
 CHANNEL_TERMS_PATTERN = r"accepter et continuer|centres d.interet sur les chaines"
 
 OPEN_TIMEOUT = 20  # s : liste des chaînes, puis en-tête de la chaîne ouverte
@@ -305,6 +306,27 @@ CAPTION_JS = r"""
 })()
 """
 
+# Zone de saisie de la chaîne (brouillon) : position et texte ; select = tout sélectionner (avant effacement)
+COMPOSER_JS = r"""
+(() => {
+  const ARGS = __ARGS__;
+  const shown = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+  const box = [...document.querySelectorAll('[role="textbox"][aria-label]')]
+    .find((el) => shown(el) && el.getAttribute('aria-label').startsWith(ARGS.prefix));
+  if (!box) return JSON.stringify({ok: false});
+  if (ARGS.select) {
+    box.focus();
+    const range = document.createRange();
+    range.selectNodeContents(box);
+    const selection = getSelection();
+    selection.removeAllRanges();
+    selection.addRange(range);
+  }
+  const r = box.getBoundingClientRect();
+  return JSON.stringify({ok: true, x: r.left + Math.min(40, r.width / 2), y: r.top + r.height / 2, text: box.innerText || ''});
+})()
+"""
+
 # Champ fichier ouvert par « Photos et vidéos » : WhatsApp le crée au clic et appelle click() / showPicker() dessus
 FILE_HOOK_JS = r"""
 (() => {
@@ -422,8 +444,9 @@ def _check_restriction(sb: SB) -> None:
 
 def _settle_dialogs(sb: SB) -> None:
     """
-    Ferme la boîte « Nouveautés sur WhatsApp Web » du démarrage. Conditions des chaînes -> ProfileStop (jamais
-    acceptées par le script) ; restriction du compte -> AccountRestricted ; boîte inconnue : laissée telle quelle.
+    Ferme la boîte « Nouveautés sur WhatsApp Web » du démarrage (et toute boîte à « Fermer » / « Continuer » / « OK »,
+    texte écrit dans le journal). Conditions des chaînes -> ProfileStop (jamais acceptées par le script) ; restriction
+    du compte -> AccountRestricted ; boîte sans ces boutons : laissée telle quelle.
     """
     for _ in range(3):
         dialogs = _dialogs(sb)
@@ -431,12 +454,49 @@ def _settle_dialogs(sb: SB) -> None:
             if re.search(CHANNEL_TERMS_PATTERN, share._fold(dialog["text"])):
                 raise ProfileStop(TERMS_MESSAGE)
         _check_restriction(sb)
-        button = next((b for name in STARTUP_DIALOG_LABELS for d in dialogs for b in d["buttons"]
-                       if name in (b["label"], b["text"])), None)
-        if button is None:
+        found = next(((d, b) for name in STARTUP_DIALOG_LABELS for d in dialogs for b in d["buttons"]
+                      if name in (b["label"], b["text"])), None)
+        if found is None:
             return
+        dialog, button = found
+        print(f"  [INFO] Boîte de WhatsApp fermée : {share._clean(dialog['text'])[:200]}")
         _click(sb, button["x"], button["y"])
         sb.sleep(1)
+
+
+def _steady(sb: SB, timeout: float, label: str | None = None, prefix: str | None = None) -> dict[str, Any] | None:
+    """
+    Bouton immobile (même position à deux lectures espacées) et non caché : le menu « Joindre » se réarrange juste
+    après son ouverture, et un clic sur la position lue trop tôt est tombé sur « Caméra » (09/12/2026).
+    """
+    previous: dict[str, Any] | None = None
+    deadline = time.monotonic() + timeout
+    while True:
+        item = _find(sb, label=label, prefix=prefix)
+        if (item and previous and item.get("hit")
+                and abs(item["x"] - previous["x"]) < 1 and abs(item["y"] - previous["y"]) < 1):
+            return item
+        if time.monotonic() >= deadline:
+            return None
+        previous = item
+        sb.sleep(0.4)
+
+
+def clear_composer(sb: SB) -> bool:
+    """
+    Vide la zone de saisie de la chaîne (True si elle est vide) : une légende abandonnée y reste en brouillon
+    (09/12/2026), et WhatsApp reprend ce brouillon comme légende de l'image jointe ensuite. Effacé par Retour
+    arrière, jamais envoyé.
+    """
+    for _ in range(4):
+        box = fb._run_js(sb, COMPOSER_JS, {"prefix": COMPOSER_PREFIX}) or {}
+        if not box.get("ok") or not (box.get("text") or "").strip():
+            return True
+        _click(sb, box["x"], box["y"])
+        fb._run_js(sb, COMPOSER_JS, {"prefix": COMPOSER_PREFIX, "select": True})
+        _press(sb, "Backspace", "Backspace", 8)
+        sb.sleep(0.5)
+    return False
 
 
 def _channel_state(sb: SB) -> dict[str, Any]:
@@ -472,6 +532,8 @@ def open_channel(sb: SB, channel: Channel) -> None:
         raise ChannelUnavailable("channel_not_found", f"titre affiché « {_channel_state(sb).get('title', '')} »")
     if not _wait(sb, lambda: _channel_state(sb).get("composer"), COMPOSER_TIMEOUT):
         raise ChannelUnavailable("not_admin", "zone de saisie absente : le compte n'est pas administrateur de la chaîne")
+    if not clear_composer(sb):
+        raise ChannelUnavailable("draft_not_cleared", "brouillon impossible à effacer dans la zone de saisie")
 
 
 def _caption(sb: SB, **options: Any) -> dict[str, Any]:
@@ -506,11 +568,11 @@ def attach_image(sb: SB, image: Path) -> None:
     with suppress(Exception):
         fb._cdp_send(sb, cdp_page.set_intercept_file_chooser_dialog(enabled=True))
     try:
-        if not (attach := _find(sb, label=ATTACH_LABEL)):
+        if not (attach := _steady(sb, MENU_TIMEOUT, label=ATTACH_LABEL)):
             raise PostFailed("attach_failed", f"bouton « {ATTACH_LABEL} » introuvable")
         _click(sb, attach["x"], attach["y"])
-        if not (photos := _wait(sb, lambda: _find(sb, label=PHOTOS_LABEL), MENU_TIMEOUT)):
-            raise PostFailed("attach_failed", f"menu « {PHOTOS_LABEL} » introuvable")
+        if not (photos := _steady(sb, MENU_TIMEOUT, label=PHOTOS_LABEL)):
+            raise PostFailed("attach_failed", f"menu « {PHOTOS_LABEL} » introuvable ou jamais immobile")
         _click(sb, photos["x"], photos["y"])
         object_id = _wait(sb, lambda: _captured_input(sb), MENU_TIMEOUT)
     finally:
@@ -601,6 +663,9 @@ def publish_offer(sb: SB, image: Path, caption: str, on_publishing: Callable[[],
     discard_preview(sb)
     marker = _marker(caption)
     try:
+        _settle_dialogs(sb)
+        if not clear_composer(sb):
+            raise PostFailed("draft_not_cleared", "brouillon impossible à effacer dans la zone de saisie de la chaîne")
         attach_image(sb, image)
         fill_caption(sb, caption)
         if assisted:
@@ -610,7 +675,7 @@ def publish_offer(sb: SB, image: Path, caption: str, on_publishing: Callable[[],
                 raise ProfileStop("arrêté en mode assisté")
             if answer == "s":
                 raise PostFailed("skipped", "passée en mode assisté")
-        if not (send := _find(sb, prefix=SEND_PREFIX)):
+        if not (send := _steady(sb, MENU_TIMEOUT, prefix=SEND_PREFIX)):
             raise PostFailed("send_failed", f"bouton « {SEND_PREFIX} » introuvable")
         before = int(_messages(sb, marker).get("count") or 0)
         on_publishing()
@@ -619,11 +684,18 @@ def publish_offer(sb: SB, image: Path, caption: str, on_publishing: Callable[[],
     except (PostFailed, AccountRestricted) as exc:
         if getattr(exc, "reason", "") != "skipped":
             save_diagnostics(sb, image.stem, getattr(exc, "reason", "account_restricted"))
-        discard_preview(sb)
+        _abandon(sb)
         raise
     except ProfileStop:
-        discard_preview(sb)
+        _abandon(sb)
         raise
+
+
+def _abandon(sb: SB) -> None:
+    """Après un échec : aperçu abandonné, puis brouillon qu'il laisse dans la zone de saisie effacé."""
+    discard_preview(sb)
+    with suppress(Exception):
+        clear_composer(sb)
 
 
 class WaPublisher:

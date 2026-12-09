@@ -34,14 +34,20 @@
 //   ?photos=0    « Photos et vidéos » ne crée aucun champ fichier
 //   ?paste=0     la légende ignore le collage (saisie ligne à ligne obligatoire)
 //   ?status=clock  le message envoyé garde l'horloge ; sinon coche après 1 s
-//   ?fail=send   « Envoyer » ne fait rien
+//   ?fail=send   « Envoyer » ne fait rien (window.__failSend)
+//   ?draft=texte brouillon déjà dans la zone de saisie de la chaîne
 //   ?restrict=1  « Envoyer » affiche une restriction du compte
 // Dans la légende, Entrée seule ENVOIE (comme le vrai site) et Maj+Entrée fait un saut de ligne.
+// Comme le vrai site (09/12/2026) : le menu « Joindre » change de disposition juste après son ouverture (un clic sur
+// la position lue trop tôt tombe sur « Caméra » : boîte « Autoriser la caméra ») ; une légende abandonnée reste en
+// brouillon dans la zone de saisie, et un brouillon devient la légende de l'image jointe ensuite.
 const params = new URLSearchParams(location.search);
 const app = document.getElementById("app");
 const CHANNELS = ["WipWork Emploi Madagascar 🇲🇬", "Autre chaîne"];
 window.__sent = [];
 window.__termsAccepted = false;
+window.__cameraAsked = false;
+window.__failSend = params.get("fail") === "send";
 
 function el(html) {
   const t = document.createElement("template");
@@ -96,12 +102,30 @@ function openChannel(name) {
       <button aria-label="Joindre" id="attach">+</button>
       <div role="textbox" contenteditable="true" aria-label="Écrivez un message à ${esc(name)}" aria-placeholder="Entrez une actu" id="composer"></div>`
       : "<button>Ne plus suivre</button>"}</footer></div>`;
-  if (admin) document.getElementById("attach").addEventListener("click", showMenu);
+  if (admin) {
+    document.getElementById("attach").addEventListener("click", showMenu);
+    if (params.get("draft")) document.getElementById("composer").innerText = params.get("draft");
+  }
+}
+
+function composerText() {
+  const composer = document.getElementById("composer");
+  return composer ? composer.innerText.replace(/\n+$/, "") : "";
 }
 
 function showMenu() {
-  const menu = el(`<div id="menu" role="application"><button role="menuitem" aria-label="Photos et vidéos" id="photos">Photos et vidéos</button>
-    <button role="menuitem" aria-label="Caméra">Caméra</button></div>`);
+  const menu = el(`<div id="menu" role="application"><button role="menuitem" aria-label="Caméra" id="camera">Caméra</button>
+    <button role="menuitem" aria-label="Photos et vidéos" id="photos">Photos et vidéos</button></div>`);
+  // disposition définitive 100 ms après l'ouverture : « Photos et vidéos » remonte, « Caméra » prend sa place
+  setTimeout(() => menu.insertBefore(menu.querySelector("#photos"), menu.querySelector("#camera")), 100);
+  menu.querySelector("#camera").addEventListener("click", () => {
+    menu.remove();
+    window.__cameraAsked = true;
+    const camera = el(`<div class="overlay" role="dialog"><div class="box">Autoriser la caméra
+      Pour prendre des photos, WhatsApp doit avoir accès à la caméra de votre ordinateur.<button>OK</button></div></div>`);
+    camera.querySelector("button").addEventListener("click", () => camera.remove());
+    document.body.appendChild(camera);
+  });
   menu.querySelector("#photos").addEventListener("click", () => {
     menu.remove();
     if (params.get("photos") === "0") return;
@@ -139,6 +163,11 @@ function showPreview(file) {
   preview.querySelector("#pv-img").src = URL.createObjectURL(file);
   wrap.appendChild(preview);
   const caption = preview.querySelector("#caption");
+  const draft = composerText();
+  if (draft) {  // le brouillon de la chaîne devient la légende
+    caption.innerText = draft;
+    document.getElementById("composer").innerText = "";
+  }
   caption.addEventListener("keydown", (e) => {
     if (e.key !== "Enter") return;
     e.preventDefault();
@@ -165,13 +194,18 @@ document.addEventListener("keydown", (e) => {
   const discard = el(`<div class="overlay" role="dialog" id="discard"><div class="box"><div>Abandonner la sélection ?</div>
     <button>Abandonner</button><button>Annuler</button></div></div>`);
   const [drop, cancel] = discard.querySelectorAll("button");
-  drop.addEventListener("click", () => { discard.remove(); closePreview(); });
+  drop.addEventListener("click", () => {  // la légende abandonnée reste en brouillon dans la chaîne
+    const text = captionText();
+    discard.remove();
+    closePreview();
+    if (text) document.getElementById("composer").innerText = text;
+  });
   cancel.addEventListener("click", () => discard.remove());
   document.body.appendChild(discard);
 });
 
 function send() {
-  if (params.get("fail") === "send") return;
+  if (window.__failSend) return;
   if (params.get("restrict") === "1") {
     document.body.appendChild(el(`<div class="overlay" role="dialog"><div class="box">Votre compte a été restreint.
       Vous ne pouvez pas publier de mises à jour pour le moment.<button>OK</button></div></div>`));
