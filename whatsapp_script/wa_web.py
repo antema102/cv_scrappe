@@ -11,7 +11,8 @@ Relevé de l'interface réelle (développeur) :
     python whatsapp_script/wa_web.py probe --profile my_custom_profile_whatsapp --minutes 10
 ouvre WhatsApp Web (fenêtre visible) et enregistre toutes les 3 s, si la page a changé, les éléments visibles
 (boutons, zones de saisie, champs fichier, en-tête, dernier message) dans downloaded_files/whatsapp_share/debug/
-probe_<n>.json + .png, pendant que la chaîne de test est ouverte, le menu « Joindre » déplié, etc.
+probe_<n>.json + .png, pendant que la chaîne de test est ouverte, le menu « Joindre » déplié, etc. Tout fichier de
+debug/ (relevés, captures d'échec) est supprimé au bout de DEBUG_KEEP_DAYS jours, au début de chaque passage.
 """
 
 from __future__ import annotations
@@ -25,6 +26,7 @@ import sys
 import time
 from collections.abc import Callable, Iterator
 from contextlib import ExitStack, contextmanager, suppress
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -87,6 +89,7 @@ PREVIEW_TIMEOUT = 30  # s : aperçu de l'image jointe
 FILL_WAIT = 0.8  # s laissées à l'éditeur après le collage / la saisie
 CONFIRM_TIMEOUT = 60  # s : message envoyé visible, horloge remplacée
 SHIFT = 8  # modificateur CDP de Maj
+DEBUG_KEEP_DAYS = 3  # captures d'échec (debug/) supprimées au-delà, au début de chaque passage
 
 LOST_SESSION = "session WhatsApp perdue (QR code affiché) : reconnectez avec python whatsapp_script/channels.py --login"
 TERMS_MESSAGE = ("WhatsApp demande d'accepter les conditions des chaînes : à faire à la main par le titulaire du compte "
@@ -221,9 +224,26 @@ def _screenshot(sb: SB, path: Path) -> None:
         path.write_bytes(base64.b64decode(fb._cdp_send(sb, cdp_page.capture_screenshot(format_="png"))))
 
 
+def debug_dir() -> Path:
+    return _paths.OUTPUT_DIR / "debug"
+
+
+def remove_old_diagnostics(now: datetime) -> int:
+    """Supprime les captures (et leurs .json) de plus de DEBUG_KEEP_DAYS jours ; nombre de fichiers supprimés."""
+    folder, limit, removed = debug_dir(), now.timestamp() - DEBUG_KEEP_DAYS * 86400, 0
+    if not folder.is_dir():
+        return 0
+    for path in folder.iterdir():
+        with suppress(OSError):  # fichier ouvert ailleurs : au passage suivant
+            if path.is_file() and path.stat().st_mtime < limit:
+                path.unlink()
+                removed += 1
+    return removed
+
+
 def save_diagnostics(sb: SB, name: str, reason: str) -> None:
     """Capture + éléments visibles d'une publication ou d'une chaîne en échec : de quoi ajuster les libellés."""
-    folder = _paths.OUTPUT_DIR / "debug"
+    folder = debug_dir()
     folder.mkdir(parents=True, exist_ok=True)
     slug = "".join(c if c.isalnum() or c in "-_." else "_" for c in name)[:80] or "diagnostic"
     info = _visible(sb)
@@ -761,7 +781,7 @@ class WaPublisher:
 
 def probe(profile: str, minutes: float, interval: float, headless: bool) -> None:
     """Relevé de l'interface : enregistre la page à chaque changement, pendant que l'utilisateur navigue."""
-    folder = _paths.OUTPUT_DIR / "debug"
+    folder = debug_dir()
     folder.mkdir(parents=True, exist_ok=True)
     with whatsapp_session(profile, headless=headless) as sb:
         ensure_logged_in(sb)

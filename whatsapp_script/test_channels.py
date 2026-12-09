@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import json
+import os
 import tempfile
 import unittest
 from contextlib import contextmanager, redirect_stdout
@@ -305,6 +306,26 @@ class ChannelsRunTest(unittest.TestCase):
         self.run_pass([settings("madagascar", "p1", "A")])
         self.assertEqual(self.state()["A"]["posted"]["o1"]["status"], "unknown")
         self.assertEqual(self.world.published(), ["📢 Poste 2"])
+
+    def _debug_files(self) -> tuple[Path, Path]:
+        folder = _paths.OUTPUT_DIR / "debug"
+        folder.mkdir(parents=True)
+        old, recent = folder / "ancienne.png", folder / "recente.json"
+        for path, age_days in ((old, 3.5), (recent, 2.5)):
+            path.write_bytes(b"x")
+            stamp = (NOW - timedelta(days=age_days)).timestamp()
+            os.utime(path, (stamp, stamp))
+        return old, recent
+
+    def test_old_diagnostics_removed_at_each_pass(self) -> None:
+        old, recent = self._debug_files()
+        self.run_pass([settings("madagascar", "p1", "A")])  # même sans offre à publier
+        self.assertEqual((old.exists(), recent.exists()), (False, True))
+
+    def test_preview_keeps_diagnostics(self) -> None:
+        old, _ = self._debug_files()
+        self.run_pass([settings("madagascar", "p1", "A")], "--preview")
+        self.assertTrue(old.exists())
 
     def test_preview_publishes_nothing(self) -> None:
         self.world.offers["Madagascar"] = [offer(1)]

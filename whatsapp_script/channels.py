@@ -313,6 +313,8 @@ def run(selected: list[CountryChannels], args: argparse.Namespace, open_session:
         sleep: Callable[[float], None] = time.sleep,
         now: Callable[[], datetime] = _now) -> tuple[int, list[ChannelReport]]:
     """Un passage sur les pays choisis ; (code de sortie, bilan par chaîne)."""
+    if not args.preview and (removed := wa_web.remove_old_diagnostics(now())):
+        print(f"[INFO] {removed} capture(s) d'échec de plus de {wa_web.DEBUG_KEEP_DAYS} jours supprimée(s) (debug/)")
     current = _Pass(args, open_session, fetch, render, sleep, now)
     code = current.run(selected)
     return code, current.reports
