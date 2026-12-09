@@ -12,6 +12,7 @@ from pathlib import Path
 from unittest import mock
 
 import _paths
+import channels
 import scraper as fb
 import share
 import visuals
@@ -270,6 +271,13 @@ class ChannelsRunTest(unittest.TestCase):
             self.assertEqual(main(["--login", "--settings-file", str(path)]), 0)
         self.assertEqual([c.args[0] for c in login.call_args_list],
                          ["my_custom_profile_whatsapp", "my_custom_profile_whatsapp_cm"])
+
+    def test_main_publishes_through_whatsapp_web_by_default(self) -> None:
+        path = Path(self._dir.name) / "channels.json"
+        path.write_text(json.dumps({"countries": {"madagascar": {"channels": [{"name": "A"}]}}}), encoding="utf-8")
+        with mock.patch("channels.run", return_value=(0, [])) as run_mock, redirect_stdout(io.StringIO()):
+            self.assertEqual(main(["--settings-file", str(path)]), 0)
+        self.assertIs(run_mock.call_args.args[2], channels.real_session)
 
     def test_second_run_refused_while_lock_held(self) -> None:
         path = Path(self._dir.name) / "channels.json"

@@ -5,7 +5,7 @@ Publie les offres WipWork de chaque pays dans ses chaînes WhatsApp, une publica
 (spec : docs/superpowers/specs/2026-12-04-chaines-whatsapp-design.md). Indépendant du partage Facebook
 (facebook_script/post_groups.py) : autre profil Chrome, autres fichiers, autre app PM2 (wa-share-channels).
 
-    python whatsapp_script/channels.py --login               # fenêtre visible : scanner le QR code, puis ENTRÉE
+    python whatsapp_script/channels.py --login               # fenêtre visible : scanner le QR code (5 min au plus)
     python whatsapp_script/channels.py --preview             # offres, légendes, affiches ; rien publié ni marqué
     python whatsapp_script/channels.py                       # publie dans toutes les chaînes (= PM2, toutes les 8 h)
     python whatsapp_script/channels.py --country madagascar --max-posts 3 --assisted
@@ -26,7 +26,8 @@ import os
 import random
 import sys
 import time
-from contextlib import AbstractContextManager, suppress
+from collections.abc import Iterator
+from contextlib import AbstractContextManager, contextmanager, suppress
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -351,7 +352,15 @@ def print_summary(reports: list[ChannelReport]) -> None:
 
 
 def _no_session(profile: str, args: argparse.Namespace) -> AbstractContextManager[Publisher]:
-    raise ProfileStop("publication WhatsApp pas encore disponible")
+    raise ProfileStop("aperçu : aucune session WhatsApp n'est ouverte")
+
+
+@contextmanager
+def real_session(profile: str, args: argparse.Namespace) -> Iterator[Publisher]:
+    """Chrome sur le profil (sans fenêtre, sauf --visible / --assisted), session vérifiée, publication par WhatsApp Web."""
+    with wa_web.whatsapp_session(profile, headless=not (args.visible or args.assisted)) as sb:
+        wa_web.ensure_logged_in(sb)
+        yield wa_web.WaPublisher(sb, assisted=args.assisted)
 
 
 def main(argv: list[str] | None = None, open_session: SessionFactory | None = None) -> int:
@@ -384,12 +393,9 @@ def main(argv: list[str] | None = None, open_session: SessionFactory | None = No
         code, reports = run(selected, args, open_session or _no_session)
         print_summary(reports)
         return max(code, 1 if errors else 0)
-    if open_session is None:
-        print("[ERREUR] publication WhatsApp pas encore disponible")
-        return 1
     try:
         with fb.run_lock(lock_file()):
-            code, reports = run(selected, args, open_session)
+            code, reports = run(selected, args, open_session or real_session)
     except fb.RunAlreadyActive:
         print(f"[ERREUR] Un passage est déjà en cours ({lock_file().name}) : celui-ci s'arrête")
         return 1

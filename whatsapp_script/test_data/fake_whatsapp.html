@@ -1,16 +1,193 @@
 <!doctype html>
-<html lang="fr"><head><meta charset="utf-8"><title>WhatsApp</title></head>
+<html lang="fr"><head><meta charset="utf-8"><title>WhatsApp</title>
+<style>
+  body { margin: 0; font: 14px sans-serif; }
+  #nav { position: absolute; left: 0; top: 0; width: 60px; height: 900px; }
+  #nav button { display: block; width: 50px; height: 40px; margin: 5px; }
+  #side { position: absolute; left: 70px; top: 0; width: 400px; height: 900px; overflow: auto; }
+  #side [role="button"] { display: block; height: 50px; margin: 4px 0; border: 1px solid #ccc; }
+  #main { position: absolute; left: 480px; top: 0; width: 800px; height: 900px; }
+  #main header { height: 60px; }
+  #messages { height: 700px; overflow: auto; }
+  #main footer { height: 60px; display: flex; gap: 8px; align-items: center; }
+  #composer { width: 600px; height: 30px; border: 1px solid #999; }
+  .overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.4); z-index: 10; }
+  .overlay .box { position: absolute; left: 400px; top: 300px; width: 400px; height: 200px; background: #fff; }
+  .overlay button { margin: 10px; width: 150px; height: 40px; }
+  #menu { position: fixed; left: 500px; top: 700px; z-index: 5; background: #eee; }
+  #menu button { display: block; width: 200px; height: 40px; }
+  #preview { position: absolute; left: 480px; top: 60px; width: 800px; height: 840px; background: #222; z-index: 4; }
+  #preview img { width: 200px; height: 250px; display: block; margin: 20px auto; }
+  #caption { position: absolute; left: 100px; top: 700px; width: 600px; min-height: 30px; background: #fff; }
+  #send { position: absolute; left: 720px; top: 780px; width: 60px; height: 50px; background: #0a0; }
+  #pv-close { position: absolute; left: 10px; top: 10px; width: 40px; height: 40px; }
+</style></head>
 <body>
 <div id="app"></div>
 <script>
-// Fausse page WhatsApp Web (tests de whatsapp_script/wa_web.py), complétée à la tâche 7 du plan.
-// ?qr=1 : page de connexion (QR code) ; sinon : application chargée (liste des discussions).
+// Fausse page WhatsApp Web (tests de whatsapp_script/wa_web.py), mêmes sélecteurs que le vrai site relevés le
+// 09/12/2026 (voir l'en-tête des libellés de wa_web.py). Paramètres :
+//   ?qr=1        page de connexion (QR code)
+//   ?startup=1   boîte « Nouveautés sur WhatsApp Web » par-dessus tout (Fermer / Continuer)
+//   ?terms=1     conditions des chaînes au 1er clic sur « Chaînes » (Fermer / Accepter et continuer)
+//   ?admin=0     simple abonné : ni zone de saisie ni « Joindre »
+//   ?photos=0    « Photos et vidéos » ne crée aucun champ fichier
+//   ?paste=0     la légende ignore le collage (saisie ligne à ligne obligatoire)
+//   ?status=clock  le message envoyé garde l'horloge ; sinon coche après 1 s
+//   ?fail=send   « Envoyer » ne fait rien
+//   ?restrict=1  « Envoyer » affiche une restriction du compte
+// Dans la légende, Entrée seule ENVOIE (comme le vrai site) et Maj+Entrée fait un saut de ligne.
 const params = new URLSearchParams(location.search);
 const app = document.getElementById("app");
+const CHANNELS = ["WipWork Emploi Madagascar 🇲🇬", "Autre chaîne"];
+window.__sent = [];
+window.__termsAccepted = false;
+
+function el(html) {
+  const t = document.createElement("template");
+  t.innerHTML = html.trim();
+  return t.content.firstElementChild;
+}
+function esc(s) {
+  return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+
 if (params.get("qr") === "1") {
   app.innerHTML = '<div data-ref="2@abc"><canvas aria-label="Scan this QR code to link a device!" width="264" height="264"></canvas></div>';
 } else {
-  app.innerHTML = '<div id="pane-side" aria-label="Liste des discussions" style="width:400px;height:600px">Discussions</div>';
+  app.innerHTML = `
+    <div id="nav"><button aria-label="Discussions">D</button><button aria-label="Chaînes" id="tab-channels">C</button></div>
+    <div id="side"><div id="pane-side" aria-label="Liste des discussions">Discussions</div></div>
+    <div id="main-wrap"></div>`;
+  document.getElementById("tab-channels").addEventListener("click", showChannels);
+  if (params.get("startup") === "1") {
+    const startup = el(`<div class="overlay" role="dialog"><div class="box">Nouveautés sur WhatsApp Web
+      <button aria-label="Fermer">X</button><button aria-label="Continuer">Continuer</button></div></div>`);
+    startup.querySelectorAll("button").forEach((b) => b.addEventListener("click", () => startup.remove()));
+    document.body.appendChild(startup);
+  }
+}
+
+function showChannels() {
+  if (params.get("terms") === "1" && !window.__termsAccepted) {
+    const terms = el(`<div class="overlay" role="dialog"><div class="box">Suivez vos centres d'intérêt sur les chaînes WhatsApp
+      <button aria-label="Fermer">X</button><button>Accepter et continuer</button></div></div>`);
+    terms.querySelector('[aria-label="Fermer"]').addEventListener("click", () => terms.remove());
+    terms.querySelectorAll("button")[1].addEventListener("click", () => { window.__termsAccepted = true; terms.remove(); });
+    document.body.appendChild(terms);
+    return;
+  }
+  setTimeout(() => {  // la liste arrive un peu après le clic
+    const side = document.getElementById("side");
+    side.innerHTML = "<h1>Chaînes</h1>" + CHANNELS.map((name) =>
+      `<div role="button" aria-label="Chaîne ${esc(name)}" data-name="${esc(name)}">${esc(name)}</div>`).join("") +
+      '<div>Trouvez des chaînes à suivre</div><div role="button">WipWork Emploi Madagascar 170 K followers <button>Suivre</button></div>';
+    side.querySelectorAll("[data-name]").forEach((item) => item.addEventListener("click", () => openChannel(item.dataset.name)));
+  }, 300);
+}
+
+function openChannel(name) {
+  const admin = params.get("admin") !== "0";
+  const wrap = document.getElementById("main-wrap");
+  wrap.innerHTML = `<div id="main">
+    <header data-testid="conversation-header"><div data-testid="conversation-info-header-chat-title-name"><span>${esc(name)}</span></div><span>1 follower</span></header>
+    <div id="messages"></div>
+    <footer>${admin ? `<input type="file" accept="image/*" style="display: none;" id="decoy">
+      <button aria-label="Joindre" id="attach">+</button>
+      <div role="textbox" contenteditable="true" aria-label="Écrivez un message à ${esc(name)}" aria-placeholder="Entrez une actu" id="composer"></div>`
+      : "<button>Ne plus suivre</button>"}</footer></div>`;
+  if (admin) document.getElementById("attach").addEventListener("click", showMenu);
+}
+
+function showMenu() {
+  const menu = el(`<div id="menu" role="application"><button role="menuitem" aria-label="Photos et vidéos" id="photos">Photos et vidéos</button>
+    <button role="menuitem" aria-label="Caméra">Caméra</button></div>`);
+  menu.querySelector("#photos").addEventListener("click", () => {
+    menu.remove();
+    if (params.get("photos") === "0") return;
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = "image/*,video/mp4,video/3gpp,video/quicktime";
+    input.style.display = "none";
+    document.body.appendChild(input);
+    input.addEventListener("change", () => { if (input.files.length) showPreview(input.files[0]); });
+    input.click();
+  });
+  document.body.appendChild(menu);
+}
+
+function captionText() {
+  const caption = document.getElementById("caption");
+  return caption ? caption.innerText.replace(/\n+$/, "") : "";
+}
+
+function insertLines(text) {
+  text.split("\n").forEach((line, i) => {
+    if (i) document.execCommand("insertLineBreak");
+    if (line) document.execCommand("insertText", false, line);
+  });
+}
+
+function showPreview(file) {
+  const wrap = document.getElementById("main-wrap");
+  const preview = el(`<div id="preview" data-testid="media-preview">
+    <button aria-label="Fermer" id="pv-close">X</button>
+    <img id="pv-img" alt="">
+    <div role="textbox" contenteditable="true" aria-label="Ajouter une légende" aria-placeholder="Ajouter une légende"
+         data-testid="media-caption-input-container" id="caption"></div>
+    <div role="button" aria-label="Envoyer 1 élément sélectionné" id="send">></div></div>`);
+  preview.querySelector("#pv-img").src = URL.createObjectURL(file);
+  wrap.appendChild(preview);
+  const caption = preview.querySelector("#caption");
+  caption.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter") return;
+    e.preventDefault();
+    if (e.shiftKey) document.execCommand("insertLineBreak");
+    else send();
+  });
+  caption.addEventListener("paste", (e) => {
+    e.preventDefault();
+    if (params.get("paste") === "0") return;
+    insertLines(e.clipboardData.getData("text/plain"));
+  });
+  preview.querySelector("#send").addEventListener("click", send);
+  preview.querySelector("#pv-close").addEventListener("click", () => preview.remove());
+  caption.focus();
+}
+
+function closePreview() {
+  const preview = document.getElementById("preview");
+  if (preview) preview.remove();
+}
+
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape" || !document.getElementById("preview") || document.getElementById("discard")) return;
+  const discard = el(`<div class="overlay" role="dialog" id="discard"><div class="box"><div>Abandonner la sélection ?</div>
+    <button>Abandonner</button><button>Annuler</button></div></div>`);
+  const [drop, cancel] = discard.querySelectorAll("button");
+  drop.addEventListener("click", () => { discard.remove(); closePreview(); });
+  cancel.addEventListener("click", () => discard.remove());
+  document.body.appendChild(discard);
+});
+
+function send() {
+  if (params.get("fail") === "send") return;
+  if (params.get("restrict") === "1") {
+    document.body.appendChild(el(`<div class="overlay" role="dialog"><div class="box">Votre compte a été restreint.
+      Vous ne pouvez pas publier de mises à jour pour le moment.<button>OK</button></div></div>`));
+    return;
+  }
+  const text = captionText();
+  const src = document.getElementById("pv-img").src;
+  window.__sent.push({image: true, caption: text});
+  closePreview();
+  const id = "true_" + window.__sent.length;
+  const row = el(`<div role="row"><div data-id="${id}"><img src="${src}" alt="" width="100" height="120">
+    <div class="caption">${esc(text).replace(/\n/g, "<br>")}</div><span data-icon="msg-time"></span></div></div>`);
+  document.getElementById("messages").appendChild(row);
+  if (params.get("status") !== "clock") {
+    setTimeout(() => row.querySelector("[data-icon]").setAttribute("data-icon", "msg-check"), 1000);
+  }
 }
 </script>
 </body></html>

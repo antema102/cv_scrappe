@@ -19,9 +19,11 @@ from __future__ import annotations
 import argparse
 import base64
 import json
+import random
+import re
 import sys
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import ExitStack, contextmanager, suppress
 from pathlib import Path
 from typing import Any
@@ -29,9 +31,13 @@ from typing import Any
 import _paths
 import scraper as fb
 import share
+from mycdp import dom as cdp_dom
+from mycdp import input_ as cdp_input
 from mycdp import page as cdp_page
+from mycdp import runtime as cdp_runtime
 from seleniumbase import SB
-from wa_errors import ProfileStop
+from wa_errors import AccountRestricted, ChannelUnavailable, PostFailed, ProfileStop
+from wa_settings import Channel
 
 WA_URL = "https://web.whatsapp.com"
 APP_READY_TIMEOUT = 120  # 49 s mesurés au premier chargement après connexion (09/12/2026)
@@ -66,6 +72,26 @@ SEND_PREFIX = "Envoyer"
 DISCARD_LABEL = "Abandonner"
 STARTUP_DIALOG_LABELS = ("Fermer", "Continuer")
 CHANNEL_TERMS_PATTERN = r"accepter et continuer|centres d.interet sur les chaines"
+
+OPEN_TIMEOUT = 20  # s : liste des chaînes, puis en-tête de la chaîne ouverte
+COMPOSER_TIMEOUT = 8  # s : zone de saisie d'administrateur
+MENU_TIMEOUT = 6  # s : menu « Joindre », puis champ fichier
+PREVIEW_TIMEOUT = 30  # s : aperçu de l'image jointe
+FILL_WAIT = 0.8  # s laissées à l'éditeur après le collage / la saisie
+CONFIRM_TIMEOUT = 60  # s : message envoyé visible, horloge remplacée
+SHIFT = 8  # modificateur CDP de Maj
+
+LOST_SESSION = "session WhatsApp perdue (QR code affiché) : reconnectez avec python whatsapp_script/channels.py --login"
+TERMS_MESSAGE = ("WhatsApp demande d'accepter les conditions des chaînes : à faire à la main par le titulaire du compte "
+                 "(python whatsapp_script/wa_web.py probe --profile <profil>, onglet « Chaînes »), jamais par le script")
+# Message de WhatsApp qui interdit au compte de publier (texte plié par share._fold) : arrêt du profil, pause de 24 h.
+# Libellés supposés (aucune restriction vue) : toute boîte inconnue apparue à l'envoi est de toute façon enregistrée.
+RESTRICTION_RE = re.compile(
+    r"compte (?:\w+ ){0,3}(?:restreint|banni|suspendu|bloque)"
+    r"|(?:n est plus|n est pas) autorise a utiliser whatsapp"
+    r"|ne pouvez (?:pas|plus) (?:\w+ ){0,3}(?:envoyer|publier)"
+    r"|account (?:\w+ ){0,3}(?:restricted|banned|suspended)"
+    r"|(?:can t|cannot) (?:send|post)")
 
 # État de la page : application chargée (liste des discussions), QR code (non connecté) ou chargement
 SESSION_JS = r"""
@@ -198,6 +224,423 @@ def save_diagnostics(sb: SB, name: str, reason: str) -> None:
     share._write_json_atomic(folder / f"{slug}.json", info)
     _screenshot(sb, folder / f"{slug}.png")
     print(f"  [DIAG] {reason} : capture et éléments visibles dans {folder / slug}.png / .json")
+
+
+# ---------------------------------------------------------------------------
+# Publication dans une chaîne
+# ---------------------------------------------------------------------------
+
+# Boutons visibles (option : dans un conteneur) ; hit = le bouton est bien sous son centre (pas caché par une boîte)
+CLICKABLES_JS = r"""
+(() => {
+  const ARGS = __ARGS__;
+  const root = ARGS.scope ? document.querySelector(ARGS.scope) : document;
+  if (!root) return JSON.stringify({items: []});
+  const shown = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+  const items = [...root.querySelectorAll('button, [role="button"], [role="menuitem"], [role="tab"]')].filter(shown).map((el) => {
+    const r = el.getBoundingClientRect();
+    const x = r.left + r.width / 2, y = r.top + r.height / 2;
+    const top = document.elementFromPoint(x, y);
+    return {label: el.getAttribute('aria-label') || '', text: (el.innerText || '').trim().slice(0, 120), x, y,
+            hit: !!top && (top === el || el.contains(top))};
+  });
+  return JSON.stringify({items});
+})()
+"""
+
+# Boîtes de dialogue et alertes visibles, avec leurs boutons
+DIALOGS_JS = r"""
+(() => {
+  const shown = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+  const dialogs = [...document.querySelectorAll('[role="dialog"], [role="alertdialog"], [role="alert"]')].filter(shown).map((el) => ({
+    text: (el.innerText || '').trim().replace(/\s+/g, ' ').slice(0, 600),
+    buttons: [...el.querySelectorAll('button, [role="button"]')].filter(shown).map((b) => {
+      const r = b.getBoundingClientRect();
+      return {label: b.getAttribute('aria-label') || '', text: (b.innerText || '').trim().slice(0, 80),
+              x: r.left + r.width / 2, y: r.top + r.height / 2};
+    }),
+  }));
+  return JSON.stringify({dialogs});
+})()
+"""
+
+# Chaîne ouverte : titre de l'en-tête et zone de saisie d'administrateur
+CHANNEL_STATE_JS = r"""
+(() => {
+  const ARGS = __ARGS__;
+  const shown = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+  const header = document.querySelector('#main header');
+  const name = header && (header.querySelector('[data-testid="conversation-info-header-chat-title-name"]') || header.querySelector('span[title]'));
+  const title = name ? (name.innerText || name.getAttribute('title') || '') : (header ? (header.innerText || '').split('\n')[0] : '');
+  const composer = [...document.querySelectorAll('[role="textbox"][aria-label]')]
+    .some((el) => shown(el) && el.getAttribute('aria-label').startsWith(ARGS.composer));
+  return JSON.stringify({title: title.trim(), composer});
+})()
+"""
+
+# Légende de l'aperçu : position et texte ; paste = collage synthétique, select = tout sélectionner (avant effacement)
+CAPTION_JS = r"""
+(() => {
+  const ARGS = __ARGS__;
+  const shown = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+  const box = [...document.querySelectorAll('[role="textbox"]')].find((el) => shown(el) &&
+    (el.getAttribute('aria-label') === ARGS.label || el.getAttribute('data-testid') === 'media-caption-input-container'));
+  if (!box) return JSON.stringify({ok: false});
+  if (ARGS.paste) {
+    box.focus();
+    const data = new DataTransfer();
+    data.setData('text/plain', ARGS.paste);
+    box.dispatchEvent(new ClipboardEvent('paste', {clipboardData: data, bubbles: true, cancelable: true}));
+  }
+  if (ARGS.select) {
+    box.focus();
+    const range = document.createRange();
+    range.selectNodeContents(box);
+    const selection = getSelection();
+    selection.removeAllRanges();
+    selection.addRange(range);
+  }
+  const r = box.getBoundingClientRect();
+  return JSON.stringify({ok: true, x: r.left + Math.min(40, r.width / 2), y: r.top + r.height / 2, text: box.innerText || ''});
+})()
+"""
+
+# Champ fichier ouvert par « Photos et vidéos » : WhatsApp le crée au clic et appelle click() / showPicker() dessus
+FILE_HOOK_JS = r"""
+(() => {
+  window.__waFileInput = null;
+  if (!window.__waFileHook) {
+    window.__waFileHook = true;
+    const keep = (name) => {
+      const original = HTMLInputElement.prototype[name];
+      if (!original) return;
+      HTMLInputElement.prototype[name] = function () {
+        if (this.type === 'file') window.__waFileInput = this;
+        return original.apply(this, arguments);
+      };
+    };
+    keep('click');
+    keep('showPicker');
+  }
+  return JSON.stringify({ok: true});
+})()
+"""
+
+# Messages de la chaîne qui contiennent la marque de l'offre (lien), et horloge du dernier (envoi en cours)
+MESSAGES_JS = r"""
+(() => {
+  const ARGS = __ARGS__;
+  const shown = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+  const fold = (s) => (s || '').normalize('NFKD').replace(/[^\x00-\x7f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  const main = document.querySelector('#main') || document.body;
+  let rows = [...main.querySelectorAll('[role="row"]')];
+  if (!rows.length) rows = [...main.querySelectorAll('[data-id]')];
+  rows = rows.filter((r) => !r.closest('header, footer, [contenteditable="true"]') && !r.querySelector('[contenteditable="true"]'));
+  const hits = rows.filter((r) => fold(r.innerText).includes(ARGS.marker));
+  const last = hits[hits.length - 1];
+  const clock = /msg-time|clock|pending|en attente|horloge/i;
+  const pending = !!last && [...last.querySelectorAll('[data-icon], [aria-label], svg title')].some((n) =>
+    clock.test(n.getAttribute('data-icon') || n.getAttribute('aria-label') || (n.tagName.toLowerCase() === 'title' ? n.textContent : '')));
+  const preview = [...document.querySelectorAll('[role="textbox"]')].some((el) => shown(el) &&
+    (el.getAttribute('aria-label') === ARGS.caption || el.getAttribute('data-testid') === 'media-caption-input-container'));
+  return JSON.stringify({count: hits.length, pending, preview});
+})()
+"""
+
+
+def _click(sb: SB, x: float, y: float) -> None:
+    left = cdp_input.MouseButton.LEFT
+    fb._cdp_send(sb, cdp_input.dispatch_mouse_event(type_="mouseMoved", x=x, y=y))
+    sb.sleep(random.uniform(0.1, 0.3))
+    fb._cdp_send(sb, cdp_input.dispatch_mouse_event(type_="mousePressed", x=x, y=y, button=left, buttons=1, click_count=1))
+    sb.sleep(random.uniform(0.05, 0.15))
+    fb._cdp_send(sb, cdp_input.dispatch_mouse_event(type_="mouseReleased", x=x, y=y, button=left, buttons=0, click_count=1))
+
+
+def _press(sb: SB, key: str, code: str, key_code: int, text: str | None = None, modifiers: int = 0) -> None:
+    for type_ in ("keyDown", "keyUp"):
+        fb._cdp_send(sb, cdp_input.dispatch_key_event(
+            type_=type_, modifiers=modifiers, key=key, code=code, windows_virtual_key_code=key_code,
+            native_virtual_key_code=key_code, text=text if type_ == "keyDown" else None,
+        ))
+
+
+def _type_lines(sb: SB, text: str) -> None:
+    """Saisie ligne à ligne, Maj+Entrée entre deux lignes : dans la légende, Entrée seule envoie l'image."""
+    lines = text.split("\n")
+    for index, line in enumerate(lines):
+        if line:
+            fb._cdp_send(sb, cdp_input.insert_text(text=line))
+        if index < len(lines) - 1:
+            _press(sb, "Enter", "Enter", 13, "\r", modifiers=SHIFT)
+        sb.sleep(random.uniform(0.05, 0.2))
+
+
+def _text_matches(actual: str, expected: str) -> bool:
+    """Texte de l'éditeur = texte voulu, aux emojis, espaces et ponctuation près (comme post_groups._text_matches)."""
+    got, want = share._fold(actual), share._fold(expected)
+    return bool(want) and len(got) >= 0.9 * len(want) and want[:40] in got and want[-40:] in got
+
+
+def _caption_matches(actual: str, expected: str) -> bool:
+    """Même texte, et autant de lignes non vides : un collage qui réunit les lignes en une seule est refusé."""
+    lines = lambda value: [line for line in value.splitlines() if line.strip()]  # noqa: E731
+    return _text_matches(actual, expected) and len(lines(actual)) == len(lines(expected))
+
+
+def _wait(sb: SB, check: Callable[[], Any], timeout: float, interval: float = 0.5) -> Any:
+    """Première valeur vraie de check() avant timeout, sinon None."""
+    deadline = time.monotonic() + timeout
+    while True:
+        value = check()
+        if value:
+            return value
+        if time.monotonic() >= deadline:
+            return None
+        sb.sleep(interval)
+
+
+def _find(sb: SB, label: str | None = None, prefix: str | None = None, text: str | None = None) -> dict[str, Any] | None:
+    """Bouton visible par aria-label exact, début d'aria-label ou texte exact ; ceux qui ne sont pas cachés d'abord."""
+    items = list((fb._run_js(sb, CLICKABLES_JS, {}) or {}).get("items") or [])
+    found = [item for item in items if (label and item["label"] == label) or (text and item["text"] == text)
+             or (prefix and item["label"].startswith(prefix))]
+    found.sort(key=lambda item: not item.get("hit"))
+    return found[0] if found else None
+
+
+def _dialogs(sb: SB) -> list[dict[str, Any]]:
+    return list((fb._run_js(sb, DIALOGS_JS) or {}).get("dialogs") or [])
+
+
+def _check_restriction(sb: SB) -> None:
+    """AccountRestricted si une boîte de WhatsApp interdit au compte de publier."""
+    for dialog in _dialogs(sb):
+        if RESTRICTION_RE.search(share._fold(dialog["text"])):
+            raise AccountRestricted(share._clean(dialog["text"])[:300])
+
+
+def _settle_dialogs(sb: SB) -> None:
+    """
+    Ferme la boîte « Nouveautés sur WhatsApp Web » du démarrage. Conditions des chaînes -> ProfileStop (jamais
+    acceptées par le script) ; restriction du compte -> AccountRestricted ; boîte inconnue : laissée telle quelle.
+    """
+    for _ in range(3):
+        dialogs = _dialogs(sb)
+        for dialog in dialogs:
+            if re.search(CHANNEL_TERMS_PATTERN, share._fold(dialog["text"])):
+                raise ProfileStop(TERMS_MESSAGE)
+        _check_restriction(sb)
+        button = next((b for name in STARTUP_DIALOG_LABELS for d in dialogs for b in d["buttons"]
+                       if name in (b["label"], b["text"])), None)
+        if button is None:
+            return
+        _click(sb, button["x"], button["y"])
+        sb.sleep(1)
+
+
+def _channel_state(sb: SB) -> dict[str, Any]:
+    return fb._run_js(sb, CHANNEL_STATE_JS, {"composer": COMPOSER_PREFIX}) or {}
+
+
+def _channel_item(sb: SB, wanted: str) -> dict[str, Any] | None:
+    items = list((fb._run_js(sb, CLICKABLES_JS, {"scope": None}) or {}).get("items") or [])
+    return next((item for item in items if item["label"].startswith(CHANNEL_ITEM_PREFIX)
+                 and share._fold(item["label"][len(CHANNEL_ITEM_PREFIX):]) == wanted), None)
+
+
+def open_channel(sb: SB, channel: Channel) -> None:
+    """
+    Ouvre la chaîne par l'onglet « Chaînes » et son nom (comparé plié : emojis, accents et casse ignorés), puis vérifie
+    le titre affiché et la zone de saisie d'administrateur. ChannelUnavailable("channel_not_found" | "not_admin").
+    """
+    discard_preview(sb)
+    wanted = share._fold(channel.name)
+    deadline = time.monotonic() + OPEN_TIMEOUT
+    next_tab_click = 0.0
+    while (item := _channel_item(sb, wanted)) is None:
+        _settle_dialogs(sb)
+        if time.monotonic() >= deadline:
+            raise ChannelUnavailable("channel_not_found", f"« {channel.name} » absente de l'onglet « {CHANNELS_TAB_LABEL} »")
+        if time.monotonic() >= next_tab_click and (tab := _find(sb, label=CHANNELS_TAB_LABEL)):
+            _click(sb, tab["x"], tab["y"])
+            next_tab_click = time.monotonic() + 4
+        sb.sleep(1)
+    _click(sb, item["x"], item["y"])
+    state = _wait(sb, lambda: (s := _channel_state(sb)) and share._fold(s.get("title")) == wanted and s, OPEN_TIMEOUT)
+    if not state:
+        raise ChannelUnavailable("channel_not_found", f"titre affiché « {_channel_state(sb).get('title', '')} »")
+    if not _wait(sb, lambda: _channel_state(sb).get("composer"), COMPOSER_TIMEOUT):
+        raise ChannelUnavailable("not_admin", "zone de saisie absente : le compte n'est pas administrateur de la chaîne")
+
+
+def _caption(sb: SB, **options: Any) -> dict[str, Any]:
+    return fb._run_js(sb, CAPTION_JS, {"label": CAPTION_LABEL, **options}) or {}
+
+
+def discard_preview(sb: SB) -> None:
+    """Aperçu d'image ouvert : Échap puis « Abandonner » (rien n'est envoyé)."""
+    for _ in range(2):
+        if not _caption(sb).get("ok"):
+            return
+        with suppress(Exception):
+            _press(sb, "Escape", "Escape", 27)
+            sb.sleep(1)
+            if button := _find(sb, label=DISCARD_LABEL, text=DISCARD_LABEL):
+                _click(sb, button["x"], button["y"])
+                sb.sleep(1)
+
+
+def _captured_input(sb: SB) -> str | None:
+    try:
+        remote, exception = fb._cdp_send(sb, cdp_runtime.evaluate(expression="window.__waFileInput || null",
+                                                                   return_by_value=False))
+    except Exception:
+        return None
+    return None if exception is not None else getattr(remote, "object_id", None)
+
+
+def attach_image(sb: SB, image: Path) -> None:
+    """« Joindre » > « Photos et vidéos », champ fichier rempli par CDP (sélecteur du système jamais affiché)."""
+    fb._run_js(sb, FILE_HOOK_JS)
+    with suppress(Exception):
+        fb._cdp_send(sb, cdp_page.set_intercept_file_chooser_dialog(enabled=True))
+    try:
+        if not (attach := _find(sb, label=ATTACH_LABEL)):
+            raise PostFailed("attach_failed", f"bouton « {ATTACH_LABEL} » introuvable")
+        _click(sb, attach["x"], attach["y"])
+        if not (photos := _wait(sb, lambda: _find(sb, label=PHOTOS_LABEL), MENU_TIMEOUT)):
+            raise PostFailed("attach_failed", f"menu « {PHOTOS_LABEL} » introuvable")
+        _click(sb, photos["x"], photos["y"])
+        object_id = _wait(sb, lambda: _captured_input(sb), MENU_TIMEOUT)
+    finally:
+        with suppress(Exception):
+            fb._cdp_send(sb, cdp_page.set_intercept_file_chooser_dialog(enabled=False))
+    if not object_id:
+        raise PostFailed("attach_failed", f"aucun champ fichier ouvert par « {PHOTOS_LABEL} »")
+    try:
+        fb._cdp_send(sb, cdp_dom.set_file_input_files(files=[str(image.resolve())], object_id=object_id))
+    except Exception as exc:
+        raise PostFailed("attach_failed", f"affiche non jointe : {str(exc)[:150]}") from exc
+    finally:
+        with suppress(Exception):
+            fb._cdp_send(sb, cdp_runtime.release_object(object_id))
+    if not _wait(sb, lambda: _caption(sb).get("ok"), PREVIEW_TIMEOUT):
+        raise PostFailed("attach_failed", "aperçu de l'affiche jamais affiché")
+
+
+def fill_caption(sb: SB, caption: str) -> None:
+    """Légende collée d'un bloc, sinon tapée ligne à ligne avec Maj+Entrée ; jamais Entrée seule (elle enverrait)."""
+    box = _caption(sb)
+    if not box.get("ok"):
+        raise PostFailed("caption_failed", f"zone « {CAPTION_LABEL} » introuvable")
+    _click(sb, box["x"], box["y"])
+    _caption(sb, paste=caption)
+    sb.sleep(FILL_WAIT)
+    if _caption_matches(_caption(sb).get("text", ""), caption):
+        return
+    if _caption(sb, select=True).get("ok"):
+        _press(sb, "Backspace", "Backspace", 8)
+        sb.sleep(0.3)
+    box = _caption(sb)
+    if box.get("ok"):
+        _click(sb, box["x"], box["y"])
+        _type_lines(sb, caption)
+        sb.sleep(FILL_WAIT)
+    if not _caption_matches(_caption(sb).get("text", ""), caption):
+        raise PostFailed("caption_failed", "légende mal saisie")
+
+
+def _marker(caption: str) -> str:
+    """Repère du message envoyé : le lien de l'offre (unique), sinon la 1re ligne de la légende, pliés."""
+    found = re.search(r"https?://\S+", caption)
+    return share._fold(found.group(0) if found else caption.split("\n", 1)[0])
+
+
+def _messages(sb: SB, marker: str) -> dict[str, Any]:
+    return fb._run_js(sb, MESSAGES_JS, {"marker": marker, "caption": CAPTION_LABEL}) or {}
+
+
+def _ask(prompt: str) -> str:
+    # Sous PM2, stdin n'est pas un terminal : input() attendrait indéfiniment
+    if sys.stdin is None or not sys.stdin.isatty():
+        raise ProfileStop("mode assisté sans terminal : relancez dans un terminal, ou sans --assisted")
+    try:
+        return input(prompt).strip().lower()
+    except EOFError:
+        raise ProfileStop("mode assisté sans terminal : relancez dans un terminal, ou sans --assisted") from None
+
+
+def _confirm_send(sb: SB, marker: str, before: int) -> str:
+    """posted (message visible sans horloge), unknown (horloge à l'échéance, ou aperçu fermé sans message visible)."""
+    deadline = time.monotonic() + CONFIRM_TIMEOUT
+    while True:
+        _check_restriction(sb)
+        state = _messages(sb, marker)
+        if int(state.get("count") or 0) > before and not state.get("pending"):
+            return "posted"
+        if time.monotonic() >= deadline:
+            break
+        sb.sleep(1)
+    if int(state.get("count") or 0) > before:
+        return "unknown"
+    if state.get("preview"):
+        raise PostFailed("send_failed", f"« {SEND_PREFIX} » sans effet : l'aperçu est resté ouvert {CONFIRM_TIMEOUT} s")
+    if session_state(sb) == "qr":
+        raise ProfileStop(LOST_SESSION)
+    return "unknown"  # aperçu parti mais message introuvable : peut-être publié, jamais refait
+
+
+def publish_offer(sb: SB, image: Path, caption: str, on_publishing: Callable[[], None], assisted: bool = False) -> str:
+    """
+    Une offre dans la chaîne ouverte : affiche, légende, (ENTRÉE si assisted), on_publishing() juste avant le clic
+    sur « Envoyer », puis confirmation. Échec : capture dans debug/<affiche>.png, aperçu abandonné, exception relancée.
+    """
+    if session_state(sb) == "qr":
+        raise ProfileStop(LOST_SESSION)
+    discard_preview(sb)
+    marker = _marker(caption)
+    try:
+        attach_image(sb, image)
+        fill_caption(sb, caption)
+        if assisted:
+            answer = _ask("  [ASSISTÉ] Affiche et légende prêtes dans la fenêtre : ENTRÉE = envoyer, "
+                          "s = passer cette offre, q = arrêter : ")
+            if answer == "q":
+                raise ProfileStop("arrêté en mode assisté")
+            if answer == "s":
+                raise PostFailed("skipped", "passée en mode assisté")
+        if not (send := _find(sb, prefix=SEND_PREFIX)):
+            raise PostFailed("send_failed", f"bouton « {SEND_PREFIX} » introuvable")
+        before = int(_messages(sb, marker).get("count") or 0)
+        on_publishing()
+        _click(sb, send["x"], send["y"])
+        return _confirm_send(sb, marker, before)
+    except (PostFailed, AccountRestricted) as exc:
+        if getattr(exc, "reason", "") != "skipped":
+            save_diagnostics(sb, image.stem, getattr(exc, "reason", "account_restricted"))
+        discard_preview(sb)
+        raise
+    except ProfileStop:
+        discard_preview(sb)
+        raise
+
+
+class WaPublisher:
+    """Protocole Publisher de channels.py sur une session WhatsApp Web ouverte."""
+
+    def __init__(self, sb: SB, assisted: bool = False) -> None:
+        self.sb, self.assisted = sb, assisted
+
+    def open_channel(self, channel: Channel) -> None:
+        try:
+            open_channel(self.sb, channel)
+        except ChannelUnavailable as exc:
+            save_diagnostics(self.sb, f"chaine_{channel.key}", exc.reason)
+            raise
+
+    def publish(self, image: Path, caption: str, on_publishing: Callable[[], None]) -> str:
+        return publish_offer(self.sb, image, caption, on_publishing, self.assisted)
 
 
 def probe(profile: str, minutes: float, interval: float, headless: bool) -> None:
