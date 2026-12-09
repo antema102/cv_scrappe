@@ -8,12 +8,17 @@ moins 1 jour, sans doublon, jamais publiées dans cette chaîne par id ou par sh
 (createdAt), puis plafond par passage : les plus récentes, publiées de la plus ancienne à la plus récente pour
 que la chaîne se lise dans l'ordre chronologique.
 
+Minimum quotidien (min_posts_per_day, réparti sur passes_per_day passages) : quand les nouvelles offres ne
+suffisent pas, le passage est complété par les offres plus anciennes encore valides (les plus récentes d'abord),
+jamais au-delà du plafond par passage ; une offre n'est toujours publiée qu'une fois par chaîne.
+
 Légende (5 lignes au plus, chaque partie absente omise) : dans WhatsApp, Entrée envoie le message, donc chaque
 champ est mis sur une seule ligne avant d'être écrit.
 """
 
 from __future__ import annotations
 
+import math
 from collections import Counter
 from datetime import date, datetime, timezone
 from typing import Any
@@ -46,26 +51,41 @@ def offer_age_days(offer: dict[str, Any], now: datetime) -> int | None:
     return max(0, int((_utc(now) - _utc(created)).total_seconds() // 86400))
 
 
+def fill_target(min_posts_per_day: int, passes_per_day: int, posted_today: int) -> int:
+    """Publications visées par ce passage pour tenir le minimum du jour (0 = seulement les nouvelles offres)."""
+    if min_posts_per_day <= 0:
+        return 0
+    per_pass = math.ceil(min_posts_per_day / max(1, passes_per_day))
+    return max(0, min(per_pass, min_posts_per_day - posted_today))
+
+
 def select_for_channel(offers: list[dict[str, Any]], posted: dict[str, Any], excluded_owners: set[str], today: date,
-                       now: datetime, max_posts: int, max_age_days: int) -> tuple[list[dict[str, Any]], Counter[str]]:
-    """Offres dans l'ordre de publication, et raisons des offres écartées (« reportée » = au-delà du plafond)."""
+                       now: datetime, max_posts: int, max_age_days: int,
+                       fill_to: int = 0) -> tuple[list[dict[str, Any]], Counter[str]]:
+    """Offres dans l'ordre de publication, et décompte : raisons des offres écartées (« reportée » = au-delà du
+    plafond) et « complément » = offres plus anciennes ajoutées pour atteindre fill_to publications."""
     selected, skipped = share.select_offers(offers, posted, excluded_owners, 1, today, False)
     skipped = Counter(skipped)
-    in_window = []
+    in_window: list[dict[str, Any]] = []
+    older: list[tuple[dict[str, Any], str]] = []
     for offer in selected:  # plus récentes d'abord
         if max_age_days > 0:
             age = offer_age_days(offer, now)
-            if age is None:
-                skipped["date illisible"] += 1
-                continue
-            if age > max_age_days:
-                skipped["trop ancienne"] += 1
+            if age is None or age > max_age_days:
+                older.append((offer, "date illisible" if age is None else "trop ancienne"))
                 continue
         in_window.append(offer)
     kept = in_window[:max_posts] if max_posts > 0 else in_window
     if len(in_window) > len(kept):
         skipped["reportée"] += len(in_window) - len(kept)
-    return list(reversed(kept)), skipped
+    room = fill_to - len(kept)
+    if max_posts > 0:
+        room = min(room, max_posts - len(kept))
+    filler = [offer for offer, _ in older[:max(0, room)]]
+    skipped["complément"] += len(filler)
+    for _, reason in older[len(filler):]:
+        skipped[reason] += 1
+    return list(reversed(kept + filler)), skipped
 
 
 def caption(offer: dict[str, Any], country: CountryProfile, site_url: str) -> str:

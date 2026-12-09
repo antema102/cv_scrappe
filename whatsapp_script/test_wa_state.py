@@ -4,13 +4,14 @@ from __future__ import annotations
 
 import tempfile
 import unittest
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import _paths  # noqa: F401  (facebook_script/ dans sys.path)
 import share
 from wa_settings import Channel
-from wa_state import StateError, channel_entry, load_state, mark, record_failure, recover_interrupted, save_state
+from wa_state import (StateError, channel_entry, load_state, mark, posted_today, record_failure,
+                      recover_interrupted, save_state)
 
 NOW = datetime(2026, 12, 8, 12, 0, 0)
 OFFER = {"id": "o1", "name": "Poste 1", "proprietaire": {"name": "Société 1"}, "lieu": "Antananarivo"}
@@ -35,6 +36,19 @@ class StateTest(unittest.TestCase):
         with self.assertRaises(StateError):
             load_state(self.path)
         self.assertEqual(self.path.read_text(encoding="utf-8"), "{oops")
+
+    def test_posted_today_counts_marked_offers_of_the_local_day(self) -> None:
+        eat = timezone(timedelta(hours=3))
+        now = datetime(2026, 12, 9, 1, 0, tzinfo=eat)
+        self.entry["posted"] = {
+            "a": {"status": "posted", "at": "2026-12-09T00:30:00+03:00"},
+            "b": {"status": "unknown", "at": "2026-12-08T22:30:00+00:00"},  # 01:30 le 9 à Madagascar
+            "c": {"status": "publishing", "at": "2026-12-09T00:45:00+03:00"},
+            "d": {"status": "posted", "at": "2026-12-08T23:59:00+03:00"},  # la veille
+            "e": {"status": "posted", "at": "pas une date"},
+        }
+        self.assertEqual(posted_today(self.entry, now), 3)
+        self.assertEqual(posted_today({"posted": {"a": {"at": "2026-12-08T12:00:00"}}}, NOW), 1)  # sans fuseau
 
     def test_mark_posted_enters_posted_and_history(self) -> None:
         mark(self.entry, OFFER, "posted", NOW)

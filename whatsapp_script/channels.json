@@ -8,12 +8,19 @@
     "profile : profil Chrome du compte WhatsApp (défaut my_custom_profile_whatsapp ; jamais un my_custom_profile_facebook*).",
     "  Connexion (QR code) : python whatsapp_script/channels.py --login",
     "max_posts_per_run : publications au plus par chaîne et par passage (défaut 20, 0 = sans plafond) ; le reste part au passage suivant.",
-    "max_age_days : seulement les offres créées depuis au plus N jours (défaut 2, 0 = sans limite).",
+    "max_age_days : offres « nouvelles » = créées depuis au plus N jours (défaut 2, 0 = sans limite) ; toujours publiées en premier.",
+    "min_posts_per_day : minimum de publications par chaîne et par jour (défaut 30, 0 = seulement les nouvelles offres).",
+    "  Si les nouvelles offres ne suffisent pas, complété par des offres plus anciennes encore valides (les plus récentes d'abord),",
+    "  réparti sur passes_per_day passages (défaut 3 = les 3 passages PM2 de 7 h, 15 h, 23 h : 10 publications par passage).",
+    "  Une offre n'est jamais publiée deux fois dans la même chaîne : quand le stock d'anciennes offres est épuisé, seules les nouvelles partent.",
     "api_name : paramètre pays de l'API WipWork si différent du nom français.",
-    "La ligne de commande (--max-posts, --max-age-days) l'emporte sur ce fichier ; un pays l'emporte sur defaults.",
+    "La ligne de commande (--max-posts, --max-age-days, --min-posts-per-day) l'emporte sur ce fichier ; un pays l'emporte sur defaults.",
     "Exemple : \"madagascar\": {\"channels\": [{\"name\": \"WipWork Emploi Madagascar\", \"link\": \"https://whatsapp.com/channel/0029Va...\"}]}"
   ],
-  "defaults": {},
+  "defaults": {
+    "min_posts_per_day": 30,
+    "passes_per_day": 3
+  },
   "countries": {
     "madagascar": {
       "channels": [

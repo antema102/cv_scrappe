@@ -3,7 +3,8 @@ whatsapp_script/wa_settings.py
 ==============================
 Réglages des chaînes WhatsApp par pays (whatsapp_script/channels.json) :
 
-    {"defaults": {"profile": ..., "max_posts_per_run": 20, "max_age_days": 2},
+    {"defaults": {"profile": ..., "max_posts_per_run": 20, "max_age_days": 2, "min_posts_per_day": 30,
+                  "passes_per_day": 3},
      "countries": {"madagascar": {"channels": [{"name": "...", "link": "https://whatsapp.com/channel/..."}]}}}
 
 Clé de pays = code, nom ou ISO3 (countries.find_country). Un pays est actif dès qu'il a une chaîne. Priorité :
@@ -27,6 +28,8 @@ from countries import CountryProfile, find_country
 DEFAULT_PROFILE = "my_custom_profile_whatsapp"
 DEFAULT_MAX_POSTS = 20
 DEFAULT_MAX_AGE_DAYS = 2
+DEFAULT_MIN_POSTS_PER_DAY = 30  # par chaîne ; complété par des offres plus anciennes si les nouvelles manquent
+DEFAULT_PASSES_PER_DAY = 3  # passages PM2 par jour (7 h, 15 h, 23 h) : 30 / 3 = 10 publications par passage
 SETTINGS_FILE = _paths.SCRIPT_DIR / "channels.json"
 FACEBOOK_PROFILE_PREFIX = "my_custom_profile_facebook"  # profils de post_groups.py / pages.py : jamais ouverts ici
 LINK_RE = re.compile(r"whatsapp\.com/channel/([A-Za-z0-9]+)")
@@ -56,6 +59,8 @@ class CountryChannels:
     api_name: str
     max_posts_per_run: int
     max_age_days: int
+    min_posts_per_day: int = 0  # 0 = seulement les nouvelles offres
+    passes_per_day: int = DEFAULT_PASSES_PER_DAY
 
 
 def _read(path: Path) -> dict[str, Any]:
@@ -86,8 +91,8 @@ def _channels(raw: Any, where: str) -> list[Channel]:
     return channels
 
 
-def load_settings(path: Path, max_posts: int | None = None,
-                  max_age_days: int | None = None) -> tuple[list[CountryChannels], list[str]]:
+def load_settings(path: Path, max_posts: int | None = None, max_age_days: int | None = None,
+                  min_posts_per_day: int | None = None) -> tuple[list[CountryChannels], list[str]]:
     """Pays actifs dans l'ordre du fichier, et erreurs non bloquantes (chaînes listées pour deux pays)."""
     data = _read(path)
     defaults = data.get("defaults") or {}
@@ -119,6 +124,11 @@ def load_settings(path: Path, max_posts: int | None = None,
             raise SettingsError(f"{where} : profil « {profile} » réservé à Facebook, jamais ouvert pour WhatsApp")
         posts = max_posts if max_posts is not None else raw.get("max_posts_per_run", defaults.get("max_posts_per_run", DEFAULT_MAX_POSTS))
         age = max_age_days if max_age_days is not None else raw.get("max_age_days", defaults.get("max_age_days", DEFAULT_MAX_AGE_DAYS))
+        minimum = min_posts_per_day if min_posts_per_day is not None else raw.get(
+            "min_posts_per_day", defaults.get("min_posts_per_day", DEFAULT_MIN_POSTS_PER_DAY))
+        passes = _int(raw.get("passes_per_day", defaults.get("passes_per_day", DEFAULT_PASSES_PER_DAY)), "passes_per_day", where)
+        if passes < 1:
+            raise SettingsError(f"{where} : « passes_per_day » doit valoir au moins 1")
         settings.append(CountryChannels(
             country=country,
             channels=kept,
@@ -126,5 +136,7 @@ def load_settings(path: Path, max_posts: int | None = None,
             api_name=str(raw.get("api_name") or country.offers_api_name),
             max_posts_per_run=_int(posts, "max_posts_per_run", where),
             max_age_days=_int(age, "max_age_days", where),
+            min_posts_per_day=_int(minimum, "min_posts_per_day", where),
+            passes_per_day=passes,
         ))
     return settings, errors

@@ -83,6 +83,20 @@ def mark(entry: dict[str, Any], offer: dict[str, Any], status: str, now: datetim
     _add_history(entry, {"at": _stamp(now), "offer_id": str(offer["id"]), "status": status})
 
 
+def posted_today(entry: dict[str, Any], now: datetime) -> int:
+    """Offres marquées dans la chaîne le jour de now (fuseau de now ; un now sans fuseau compare les dates écrites)."""
+    count = 0
+    for item in (entry.get("posted") or {}).values():
+        try:
+            at = datetime.fromisoformat(str(item.get("at") or ""))
+        except ValueError:
+            continue
+        if now.tzinfo is not None and at.tzinfo is not None:
+            at = at.astimezone(now.tzinfo)
+        count += at.date() == now.date()
+    return count
+
+
 def record_failure(entry: dict[str, Any], offer: dict[str, Any], status: str, error: str, now: datetime) -> None:
     _add_history(entry, {"at": _stamp(now), "offer_id": str(offer["id"]), "status": status, "error": error})
 

@@ -69,6 +69,7 @@ class ChannelReport:
     failed: int = 0
     postponed: int = 0
     too_old: int = 0
+    filled: int = 0  # offres plus anciennes prévues pour tenir le minimum du jour
     error: str = ""
 
 
@@ -180,13 +181,19 @@ class _Pass:
         jobs = []
         for channel in item.channels:
             entry = wa_state.channel_entry(state, channel)
+            today = wa_state.posted_today(entry, now)
+            target = wa_select.fill_target(item.min_posts_per_day, item.passes_per_day, today)
             chosen, skipped = wa_select.select_for_channel(offers, entry["posted"], self.excluded, now.date(), now,
-                                                           item.max_posts_per_run, item.max_age_days)
+                                                           item.max_posts_per_run, item.max_age_days, target)
+            filled = skipped.pop("complément", 0)
             report = ChannelReport(item.country.code, channel.name, postponed=skipped["reportée"],
-                                   too_old=skipped["trop ancienne"])
+                                   too_old=skipped["trop ancienne"], filled=filled)
             self.reports.append(report)
+            minimum = (f" ; minimum {item.min_posts_per_day}/jour : {today} déjà publiée(s) aujourd'hui, "
+                       f"{filled} plus ancienne(s) en complément" if item.min_posts_per_day else "")
             print(f"[INFO] {item.country.code} / {channel.name} : {len(chosen)} offre(s) à publier "
-                  f"({len(offers)} offre(s) du pays ; écartées : {dict(skipped) or 'aucune'})")
+                  f"({len(chosen) - filled} nouvelle(s){minimum} ; {len(offers)} offre(s) du pays ; "
+                  f"écartées : {dict(+skipped) or 'aucune'})")
             jobs.append(ChannelJob(item, path, state, channel, entry, chosen, report))
         return jobs
 
@@ -321,6 +328,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--countries", help="plusieurs pays : madagascar,cameroun")
     parser.add_argument("--max-posts", type=int, help="publications au plus par chaîne et par passage (défaut : channels.json, 20)")
     parser.add_argument("--max-age-days", type=int, help="offres créées depuis au plus N jours (défaut : channels.json, 2 ; 0 = sans limite)")
+    parser.add_argument("--min-posts-per-day", type=int,
+                        help="minimum de publications par chaîne et par jour, complété par des offres plus anciennes "
+                             "(défaut : channels.json, 30 ; 0 = seulement les nouvelles offres)")
     parser.add_argument("--assisted", action="store_true", help="fenêtre visible, ENTRÉE avant chaque envoi")
     parser.add_argument("--visible", action="store_true", help="automatique, fenêtre Chrome visible")
     parser.add_argument("--no-poster", action="store_true",
@@ -351,8 +361,9 @@ def _select_countries(selected: list[CountryChannels], args: argparse.Namespace)
 
 def print_summary(reports: list[ChannelReport]) -> None:
     for r in reports:
-        print(f"[RÉCAP] {r.country} / {r.channel} : {r.posted} publiée(s), {r.failed} échec(s), {r.postponed} reportée(s), "
-              f"{r.too_old} trop ancienne(s){f' — {r.error}' if r.error else ''}")
+        print(f"[RÉCAP] {r.country} / {r.channel} : {r.posted} publiée(s) (dont {r.filled} plus ancienne(s) prévue(s) "
+              f"en complément), {r.failed} échec(s), {r.postponed} reportée(s), {r.too_old} trop ancienne(s) non "
+              f"publiée(s){f' — {r.error}' if r.error else ''}")
 
 
 def _no_session(profile: str, args: argparse.Namespace) -> AbstractContextManager[Publisher]:
@@ -373,7 +384,8 @@ def main(argv: list[str] | None = None, open_session: SessionFactory | None = No
             stream.reconfigure(errors="replace")  # emojis des légendes sur une console cp1252
     args = parse_args(argv)
     try:
-        selected, errors = load_settings(Path(args.settings_file), args.max_posts, args.max_age_days)
+        selected, errors = load_settings(Path(args.settings_file), args.max_posts, args.max_age_days,
+                                         args.min_posts_per_day)
         selected = _select_countries(selected, args)
     except (SettingsError, ValueError) as exc:
         print(f"[ERREUR] {exc}")

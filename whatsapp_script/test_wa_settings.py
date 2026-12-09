@@ -47,6 +47,21 @@ class LoadSettingsTest(unittest.TestCase):
         settings, _ = load_settings(path, max_posts=3, max_age_days=0)
         self.assertEqual((settings[0].max_posts_per_run, settings[0].max_age_days), (3, 0))
 
+    def test_daily_minimum_defaults_and_overrides(self) -> None:
+        settings, _ = load_settings(write(self.tmp, {
+            "defaults": {"passes_per_day": 2},
+            "countries": {"madagascar": {"channels": [MG]}, "cameroun": {"channels": [{"name": "Wipwork Cameroun"}],
+                                                                        "min_posts_per_day": 20}},
+        }))
+        self.assertEqual([(s.min_posts_per_day, s.passes_per_day) for s in settings], [(30, 2), (20, 2)])
+        settings, _ = load_settings(write(self.tmp, {"countries": {"madagascar": {"channels": [MG]}}}),
+                                    min_posts_per_day=0)
+        self.assertEqual((settings[0].min_posts_per_day, settings[0].passes_per_day), (0, 3))
+
+    def test_zero_passes_per_day_refused(self) -> None:
+        with self.assertRaises(SettingsError):
+            load_settings(write(self.tmp, {"countries": {"madagascar": {"channels": [MG], "passes_per_day": 0}}}))
+
     def test_country_alias_accepted(self) -> None:
         settings, _ = load_settings(write(self.tmp, {"countries": {"MDG": {"channels": [MG]}}}))
         self.assertEqual(settings[0].country.code, "madagascar")

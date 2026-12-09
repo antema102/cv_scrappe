@@ -8,7 +8,7 @@ from datetime import date, datetime, timezone
 import _paths  # noqa: F401  (facebook_script/ dans sys.path)
 import share
 from countries import find_country
-from wa_select import caption, offer_age_days, select_for_channel
+from wa_select import caption, fill_target, offer_age_days, select_for_channel
 
 NOW = datetime(2026, 12, 8, 12, 0, tzinfo=timezone.utc)
 TODAY = date(2026, 12, 8)
@@ -61,6 +61,43 @@ class SelectTest(unittest.TestCase):
         self.assertEqual(offer_age_days(offer(1), NOW.replace(tzinfo=None)), 0)
         self.assertEqual(offer_age_days(offer(1, createdAt="2026-12-05T13:00:00.000Z"), NOW), 2)
         self.assertIsNone(offer_age_days(offer(1, createdAt="pas une date"), NOW))
+
+    def test_fill_completes_with_older_offers_published_first(self) -> None:
+        new = [offer(1, createdAt="2026-12-08T09:00:00.000Z"), offer(2, createdAt="2026-12-08T10:00:00.000Z")]
+        old = [offer(i, createdAt=f"2026-11-{20 + i}T10:00:00.000Z") for i in range(3, 8)]
+        kept, skipped = select_for_channel(new + old, {}, set(), TODAY, NOW, 20, 2, fill_to=4)
+        # les 2 plus récentes des anciennes, puis les nouvelles : ordre chronologique
+        self.assertEqual([o["id"] for o in kept], ["o6", "o7", "o1", "o2"])
+        self.assertEqual((skipped["complément"], skipped["trop ancienne"]), (2, 3))
+
+    def test_fill_unused_when_new_offers_reach_target(self) -> None:
+        new = [offer(i, createdAt=f"2026-12-08T0{i}:00:00.000Z") for i in range(1, 4)]
+        old = [offer(9, createdAt="2026-11-01T10:00:00.000Z")]
+        kept, skipped = select_for_channel(new + old, {}, set(), TODAY, NOW, 20, 2, fill_to=2)
+        self.assertEqual([o["id"] for o in kept], ["o1", "o2", "o3"])  # nouvelles toujours publiées (plafond)
+        self.assertEqual((skipped["complément"], skipped["trop ancienne"]), (0, 1))
+
+    def test_fill_capped_by_max_posts(self) -> None:
+        new = [offer(1)]
+        old = [offer(i, createdAt=f"2026-11-{10 + i}T10:00:00.000Z") for i in range(2, 8)]
+        kept, skipped = select_for_channel(new + old, {}, set(), TODAY, NOW, 3, 2, fill_to=10)
+        self.assertEqual([o["id"] for o in kept], ["o6", "o7", "o1"])
+        self.assertEqual(skipped["complément"], 2)
+
+    def test_fill_skips_already_posted_and_unreadable_dates_count_as_older(self) -> None:
+        old = [offer(2, createdAt="2026-11-20T10:00:00.000Z"), offer(3, createdAt="")]
+        posted = {"o2": {"key": share.offer_key(old[0])}}
+        kept, skipped = select_for_channel(old, posted, set(), TODAY, NOW, 20, 2, fill_to=5)
+        self.assertEqual([o["id"] for o in kept], ["o3"])
+        self.assertEqual((skipped["complément"], skipped["date illisible"]), (1, 0))
+
+    def test_fill_target(self) -> None:
+        self.assertEqual(fill_target(30, 3, 0), 10)  # 3 passages par jour : 10 par passage
+        self.assertEqual(fill_target(20, 3, 0), 7)
+        self.assertEqual(fill_target(30, 3, 25), 5)  # il n'en manque que 5 aujourd'hui
+        self.assertEqual(fill_target(30, 3, 31), 0)
+        self.assertEqual(fill_target(0, 3, 0), 0)  # 0 = seulement les nouvelles offres
+        self.assertEqual(fill_target(30, 0, 0), 30)
 
 
 class CaptionTest(unittest.TestCase):

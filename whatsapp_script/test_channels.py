@@ -42,9 +42,11 @@ def chan(name: str) -> Channel:
     return Channel(name, f"https://whatsapp.com/channel/{name}")
 
 
-def settings(code: str, profile: str, *names: str, max_posts: int = 20) -> CountryChannels:
+def settings(code: str, profile: str, *names: str, max_posts: int = 20, min_per_day: int = 0,
+             passes: int = 3) -> CountryChannels:
     country = find_country(code)
-    return CountryChannels(country, tuple(chan(n) for n in names), profile, country.offers_api_name, max_posts, 2)
+    return CountryChannels(country, tuple(chan(n) for n in names), profile, country.offers_api_name, max_posts, 2,
+                           min_per_day, passes)
 
 
 class Before:
@@ -157,6 +159,34 @@ class ChannelsRunTest(unittest.TestCase):
         render.assert_not_called()
         self.assertEqual((code, self.world.images), (0, [None]))
         self.assertEqual(self.state()["A"]["posted"]["o1"]["status"], "posted")
+
+    def test_daily_minimum_completes_with_older_offers(self) -> None:
+        new = [offer(1)]
+        old = [offer(i, createdAt=f"2026-11-{i:02d}T10:00:00.000Z") for i in range(2, 30)]
+        self.world.offers["Madagascar"] = new + old
+        item = settings("madagascar", "p1", "A", min_per_day=30, passes=3)
+        code, _ = self.run_pass([item])
+        country = find_country("madagascar")
+        expected = [offer(i, createdAt=f"2026-11-{i:02d}T10:00:00.000Z") for i in range(21, 30)] + new
+        self.assertEqual(self.world.published(), [wa_select.caption(o, country, SITE).split("\n")[0] for o in expected])
+        self.assertEqual(code, 0)
+        # 2e passage du même jour : 10 de plus ; 3e passage avec 28 déjà publiées aujourd'hui : 2 seulement
+        self.run_pass([item], now=NOW + timedelta(hours=8))
+        self.assertEqual(len(self.world.published()), 20)
+        state = self.state()
+        for offer_id in list(state["A"]["posted"])[:8]:
+            state["A"]["posted"][offer_id + "x"] = dict(state["A"]["posted"][offer_id])
+        wa_state.save_state(wa_state.state_path("madagascar"), state)
+        self.run_pass([item], now=NOW + timedelta(hours=9))
+        self.assertEqual(len(self.world.published()), 22)
+
+    def test_daily_minimum_reached_publishes_only_new_offers(self) -> None:
+        self.world.offers["Madagascar"] = [offer(1, createdAt="2026-11-01T10:00:00.000Z")]
+        today = {f"x{i}": {"key": f"k{i}", "status": "posted", "at": NOW.isoformat()} for i in range(30)}
+        wa_state.save_state(wa_state.state_path("madagascar"), {"A": {"name": "A", "posted": today, "history": []}})
+        self.run_pass([settings("madagascar", "p1", "A", min_per_day=30)])
+        self.assertEqual(self.world.published(), [])
+        self.assertEqual(self.world.sessions(), [])
 
     def test_publishing_marker_written_before_publish(self) -> None:
         seen = []
