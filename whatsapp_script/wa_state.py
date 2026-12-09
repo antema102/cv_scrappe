@@ -58,6 +58,15 @@ def _stamp(now: datetime) -> str:
 
 
 def channel_entry(state: dict[str, Any], channel: Channel) -> dict[str, Any]:
+    """
+    Entrée de la chaîne. Lien d'invitation ajouté à une chaîne suivie jusque-là sous son nom plié (09/12/2026 :
+    liens collés dans channels.json après les premières publications) : l'entrée du nom, sans lien, est reprise
+    sous la nouvelle clé — sinon toutes ses offres déjà publiées repartiraient.
+    """
+    old_key = share._fold(channel.name)
+    if channel.key not in state and old_key != channel.key and not (state.get(old_key) or {}).get("link"):
+        if old_key in state:
+            state[channel.key] = state.pop(old_key)
     entry = state.setdefault(channel.key, {"name": channel.name, "link": channel.link, "last_post_at": None,
                                            "posted": {}, "history": []})
     entry["name"], entry["link"] = channel.name, channel.link

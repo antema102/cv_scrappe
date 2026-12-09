@@ -161,7 +161,12 @@ ANONYMOUS_WAIT = 1.5  # retour de la fenêtre de rédaction après le « OK » d
 PANEL_CLICK_TRIES = 10  # bouton de l'explication relu toutes les 0,3 s jusqu'à ce qu'il ne bouge plus (fin du glissement)
 MAX_FAILURES_IN_A_ROW = 100
 DEFAULT_MAX_GROUPS_PER_DAY = 0  # quota de publications par jour et par profil (0 = aucun)
-SETTING_KEYS = ("profile", "api_name", "per_post", "min_offers", "max_groups_per_day", "page_url")
+SETTING_KEYS = ("profile", "api_name", "per_post", "min_offers", "max_groups_per_day", "page_url", "whatsapp_url")
+# Liens ajoutés à la publication : refusés au chargement s'ils ne ressemblent pas à ce qu'on attend (lien mal collé)
+LINK_SETTING_RES = {
+    "page_url": re.compile(r"^https://(?:www\.|m\.)?facebook\.com/\S+$", re.I),
+    "whatsapp_url": re.compile(r"^https://(?:www\.)?whatsapp\.com/channel/[A-Za-z0-9_-]+/?$", re.I),
+}
 # Statuts qui comptent comme une publication faite (quota du jour)
 POSTED_STATUSES = ("posted", "pending", "unknown", "publishing")
 
@@ -206,11 +211,16 @@ SINGLE_LINK_TEXTS = {
     "pt": {"examples": "Algumas vagas:", "apply": "👉 As {count} ofertas e a candidatura online: {url}"},
 }
 
-# Ligne « page Facebook du pays » (demande de l'utilisateur, 09/12/2026), avant les hashtags
+# Lignes « page Facebook » et « chaîne WhatsApp » du pays (demandes de l'utilisateur, 09/12/2026), avant les hashtags
 PAGE_TEXTS = {
     "fr": "📲 Suivez notre page Facebook pour ne rien manquer : {url}",
     "en": "📲 Follow our Facebook page so you never miss an offer: {url}",
     "pt": "📲 Siga a nossa página do Facebook para não perder nenhuma oferta: {url}",
+}
+WHATSAPP_TEXTS = {
+    "fr": "💬 Rejoignez notre chaîne WhatsApp, les nouvelles offres chaque jour : {url}",
+    "en": "💬 Join our WhatsApp channel for new job offers every day: {url}",
+    "pt": "💬 Junte-se ao nosso canal do WhatsApp, novas ofertas todos os dias: {url}",
 }
 
 COMPOSER_LABELS = (
@@ -1136,6 +1146,7 @@ class CountrySettings:
     groups_file: Path
     state_path: Path
     page_url: str = ""  # page Facebook WipWork du pays, ajoutée à la publication (vide = rien)
+    whatsapp_url: str = ""  # chaîne WhatsApp WipWork du pays, ajoutée à la publication (vide = rien)
 
 
 def default_profile(country: CountryProfile) -> Path:
@@ -1143,6 +1154,13 @@ def default_profile(country: CountryProfile) -> Path:
     if country.code == LEGACY_COUNTRY:
         return PROFILE_DIR
     return fb.PROJECT_ROOT / f"my_custom_profile_facebook_share_{country.code}"
+
+
+def _bad_links(where: str, values: dict[str, Any]) -> list[str]:
+    """page_url / whatsapp_url non vides qui ne sont pas un lien de page Facebook / de chaîne WhatsApp."""
+    return [f"{where} : {key} « {values[key]} » n'est pas un lien {'https://www.facebook.com/...' if key == 'page_url' else 'https://whatsapp.com/channel/...'}"
+            for key, pattern in LINK_SETTING_RES.items()
+            if str(values.get(key) or "").strip() and not pattern.match(str(values[key]).strip())]
 
 
 def load_settings_file(path: Path) -> dict[str, Any]:
@@ -1160,8 +1178,10 @@ def load_settings_file(path: Path) -> dict[str, Any]:
         if code not in COUNTRIES:
             problems.append(f"pays inconnu « {code} » (codes : python facebook_script/countries.py)")
         problems += [f"{code} : réglage inconnu « {key} »" for key in values if not key.startswith("_") and key not in SETTING_KEYS]
+        problems += _bad_links(code, values)
     problems += [f"defaults : réglage inconnu « {key} »" for key in (data.get("defaults") or {})
                  if not key.startswith("_") and key not in SETTING_KEYS]
+    problems += _bad_links("defaults", data.get("defaults") or {})
     if problems:
         raise SystemExit(f"[ERREUR] {path.name} : " + " ; ".join(problems))
     return data
@@ -1186,6 +1206,7 @@ def country_settings(country: CountryProfile, args: argparse.Namespace, config: 
         max_groups_per_day=int(pick("max_groups_per_day", DEFAULT_MAX_GROUPS_PER_DAY)), groups_file=groups_file,
         state_path=share.OUTPUT_DIR / f"group_posts_{country.code}.json",
         page_url=str(own.get("page_url") or defaults.get("page_url") or "").strip(),
+        whatsapp_url=str(own.get("whatsapp_url") or defaults.get("whatsapp_url") or "").strip(),
     )
 
 
@@ -1221,7 +1242,7 @@ def _cities(offers: list[dict[str, Any]]) -> tuple[list[str], bool]:
 
 
 def post_text(offers: list[dict[str, Any]], country: CountryProfile, args: argparse.Namespace, today: date, rank: int,
-              page_url: str = "") -> str:
+              page_url: str = "", whatsapp_url: str = "") -> str:
     """
     Par défaut (demande de l'utilisateur, 20/10/2026) : les offres numérotées comme les affiches, chacune avec son
     lien wipwork.com/jobs/<slug> (share.digest_post). --single-link : UN SEUL lien (wipwork.com/jobs) + 6 exemples
@@ -1235,9 +1256,9 @@ def post_text(offers: list[dict[str, Any]], country: CountryProfile, args: argpa
         date=f"{today:%d/%m/%Y}", country=country.label, country_upper=country.label.upper(), count=len(offers),
         in_country=country.in_phrase,
     )
-    page_line = PAGE_TEXTS[lang].format(url=page_url) if page_url else ""
+    follow = [labels[lang].format(url=url) for labels, url in ((PAGE_TEXTS, page_url), (WHATSAPP_TEXTS, whatsapp_url)) if url]
     if not args.single_link:
-        return share.digest_post(offers, args.site_url, country.label, today, header, lang, page_line)
+        return share.digest_post(offers, args.site_url, country.label, today, header, lang, follow)
     texts = SINGLE_LINK_TEXTS[lang]
     examples = [line for line in map(_offer_line, offers) if not LINK_LIKE_RE.search(line)][:EXAMPLE_OFFERS]
     lines = [header, "", texts["examples"], *(f"• {line}" for line in examples)]
@@ -1248,7 +1269,7 @@ def post_text(offers: list[dict[str, Any]], country: CountryProfile, args: argpa
         "",
         texts["apply"].format(count=len(offers), url=f"{args.site_url.rstrip('/')}/jobs"),
         "",
-        *([page_line, ""] if page_line else []),
+        *([*follow, ""] if follow else []),
         share.hashtags(country.label, offers, lang),
     ]
     return "\n".join(lines)
@@ -1459,7 +1480,8 @@ def plan(targets: list[fb.GroupTarget], offers: list[dict[str, Any]], state: dic
             print(f"[INFO] {target.group_id} : {len(batch)} offre(s) nouvelle(s) pour ce groupe (< {settings.min_offers}) - ignoré")
             continue
         batch = order_offers(target.group_id, batch, today)
-        jobs.append(Job(target, batch, post_text(batch, country, args, today, rank, settings.page_url), online, country,
+        jobs.append(Job(target, batch, post_text(batch, country, args, today, rank, settings.page_url, settings.whatsapp_url),
+                        online, country,
                         str(group.get("last_post_at") or "")))
     if quota is not None:
         jobs.sort(key=lambda job: job.last_post_at)  # rotation : jamais publiés d'abord, puis les plus anciens

@@ -34,7 +34,7 @@
       "channels": [
         {
           "name": "Wipwork Cameroun",
-          "link": ""
+          "link": "https://whatsapp.com/channel/0029VbESw1CIHphFRSpVvm0x"
         }
       ]
     },
@@ -42,7 +42,7 @@
       "channels": [
         {
           "name": "Wipwork Algérie",
-          "link": ""
+          "link": "https://whatsapp.com/channel/0029VbE1SgwHVvTaSlCPZX1n"
         }
       ]
     },
@@ -50,7 +50,15 @@
       "channels": [
         {
           "name": "Wipwork Tunisie",
-          "link": ""
+          "link": "https://whatsapp.com/channel/0029Vb9gjSrBA1f5QQM8pb1H"
+        }
+      ]
+    },
+    "cote_ivoire": {
+      "channels": [
+        {
+          "name": "Wipwork Cote d'ivoire",
+          "link": "https://whatsapp.com/channel/0029VbEJ8DDE50UYuikJQa0T"
         }
       ]
     }

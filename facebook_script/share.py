@@ -426,7 +426,7 @@ def offer_post(offer: dict[str, Any], site_url: str, country: str) -> str:
 
 
 def digest_post(offers: list[dict[str, Any]], site_url: str, country: str, today: date, header: str | None = None,
-                lang: str = "fr", page_line: str = "") -> str:
+                lang: str = "fr", follow: list[str] | tuple[str, ...] = ()) -> str:
     texts = TEXTS.get(lang, TEXTS["fr"])
     lines = [header or texts["digest_header"].format(date=f"{today:%d/%m/%Y}", country_upper=country.upper()), ""]
     for number, offer in enumerate(offers, 1):
@@ -435,8 +435,8 @@ def digest_post(offers: list[dict[str, Any]], site_url: str, country: str, today
         lines.append(f"{number}. {_clean(offer.get('name'))}{f' — {owner}' if owner else ''}{f' ({location})' if location else ''}")
         lines += [f"👉 {offer_url(offer, site_url)}", ""]
     lines += [f"{texts['all_offers']} : {site_url.rstrip('/')}/jobs", ""]
-    if page_line:
-        lines += [page_line, ""]
+    if follow:  # liens « page Facebook » / « chaîne WhatsApp » du pays (post_groups.py)
+        lines += [*follow, ""]
     lines.append(hashtags(country, offers, lang))
     return "\n".join(lines)
 

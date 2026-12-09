@@ -96,6 +96,25 @@ class StateTest(unittest.TestCase):
         self.assertEqual(renamed["name"], "WipWork Emploi Madagascar")
         self.assertIn("o1", renamed["posted"])
 
+    def test_link_added_later_keeps_posted_offers(self) -> None:
+        """Chaîne suivie sous son nom, puis lien d'invitation ajouté : même suivi, sous la clé du lien."""
+        state: dict = {}
+        mark(channel_entry(state, Channel("Wipwork Cameroun")), OFFER, "posted", NOW)
+        self.assertIn("wipwork cameroun", state)
+        linked = Channel("Wipwork Cameroun", "https://whatsapp.com/channel/0029VbESw1CIHphFRSpVvm0x")
+        entry = channel_entry(state, linked)
+        self.assertEqual(list(state), ["0029VbESw1CIHphFRSpVvm0x"])
+        self.assertIn("o1", entry["posted"])
+        self.assertEqual(entry["link"], linked.link)
+
+    def test_name_entry_with_another_link_is_not_taken(self) -> None:
+        """Entrée du même nom mais avec un autre lien = une autre chaîne : jamais reprise."""
+        state = {"wipwork cameroun": {"name": "Wipwork Cameroun", "link": "https://whatsapp.com/channel/AUTRE",
+                                      "posted": {"o1": {}}, "history": [], "last_post_at": None}}
+        entry = channel_entry(state, Channel("Wipwork Cameroun", "https://whatsapp.com/channel/0029Vb"))
+        self.assertEqual(entry["posted"], {})
+        self.assertIn("wipwork cameroun", state)
+
 
 if __name__ == "__main__":
     unittest.main()
