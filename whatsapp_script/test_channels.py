@@ -188,6 +188,18 @@ class ChannelsRunTest(unittest.TestCase):
         self.assertEqual(self.world.published(), [])
         self.assertEqual(self.world.sessions(), [])
 
+    def test_posters_deleted_after_each_publication_even_on_failure(self) -> None:
+        self.world.offers["Madagascar"] = [offer(1), offer(2), offer(3)]
+        self.world.effects["p1"] = ["posted", PostFailed("send_failed", "rien envoyé"), RuntimeError("Chrome")]
+        self.run_pass([settings("madagascar", "p1", "A")])
+        self.assertEqual(len(self.world.images), 3)
+        self.assertEqual([image.exists() for image in self.world.images], [False, False, False])
+
+    def test_preview_keeps_posters_to_look_at(self) -> None:
+        self.world.offers["Madagascar"] = [offer(1)]
+        self.run_pass([settings("madagascar", "p1", "A")], "--preview")
+        self.assertTrue((_paths.OUTPUT_DIR / "A_o1.png").exists())
+
     def test_publishing_marker_written_before_publish(self) -> None:
         seen = []
 

@@ -296,6 +296,9 @@ class _Pass:
                 if timeouts >= MAX_CDP_TIMEOUTS:
                     raise ProfileStop(f"Chrome ne répond plus ({MAX_CDP_TIMEOUTS} fois de suite)") from exc
                 continue
+            finally:
+                if image is not None and not wa_poster.delete_poster(image):
+                    print(f"  [WARN] Affiche {image.name} encore utilisée : supprimée au premier passage du lendemain")
             wa_state.mark(job.entry, offer, status, self.now())
             wa_state.save_state(job.state_path, job.state)
             job.report.posted += 1

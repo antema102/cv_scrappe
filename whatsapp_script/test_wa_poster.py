@@ -10,7 +10,7 @@ from unittest import mock
 
 import _paths
 import visuals
-from wa_poster import poster_html, poster_path, remove_old_posters, render_offer_poster
+from wa_poster import delete_poster, poster_html, poster_path, remove_old_posters, render_offer_poster
 
 TODAY = date(2026, 12, 8)
 SITE = "https://www.wipwork.com"
@@ -66,13 +66,40 @@ class PosterFilesTest(unittest.TestCase):
         self.assertEqual(path.name, "wipwork_emploi_mada_abc.png")
         self.assertEqual(path.parent, Path(self._dir.name) / "posters" / "2026-12-08")
 
-    def test_old_poster_dirs_removed(self) -> None:
-        old, recent = (Path(self._dir.name) / "posters" / name for name in ("2026-12-01", "2026-12-07"))
-        old.mkdir(parents=True)
-        recent.mkdir(parents=True)
+    def test_poster_dirs_of_previous_days_removed(self) -> None:
+        old, yesterday, today = (Path(self._dir.name) / "posters" / name
+                                 for name in ("2026-12-01", "2026-12-07", "2026-12-08"))
+        for folder in (old, yesterday, today):
+            folder.mkdir(parents=True)
+            (folder / "a.png").write_bytes(b"x")
         remove_old_posters(TODAY)
-        self.assertFalse(old.exists())
-        self.assertTrue(recent.exists())
+        self.assertEqual((old.exists(), yesterday.exists(), today.exists()), (False, False, True))
+
+    def test_delete_poster_removes_file_and_empty_date_folder(self) -> None:
+        first, second = poster_path("chaine", "o1", TODAY), poster_path("chaine", "o2", TODAY)
+        first.parent.mkdir(parents=True)
+        first.write_bytes(b"x")
+        second.write_bytes(b"x")
+        self.assertTrue(delete_poster(first))
+        self.assertEqual((first.exists(), second.parent.exists()), (False, True))  # dossier encore utilisé : gardé
+        self.assertTrue(delete_poster(second))
+        self.assertFalse(second.parent.exists())
+        self.assertTrue((Path(self._dir.name) / "posters").exists())
+        self.assertTrue(delete_poster(second))  # déjà absent : rien à faire
+
+    def test_delete_poster_never_removes_a_folder_outside_posters(self) -> None:
+        other = Path(self._dir.name) / "ailleurs" / "x.png"
+        other.parent.mkdir()
+        other.write_bytes(b"x")
+        self.assertTrue(delete_poster(other))
+        self.assertTrue(other.parent.exists())
+
+    def test_delete_poster_locked_file_reports_false(self) -> None:
+        path = poster_path("chaine", "o1", TODAY)
+        path.parent.mkdir(parents=True)
+        path.write_bytes(b"x")
+        with mock.patch.object(Path, "unlink", side_effect=PermissionError("verrouillé")):
+            self.assertFalse(delete_poster(path))
 
     @unittest.skipUnless(chrome_available(), "Chrome absent")
     def test_render_offer_poster_creates_png(self) -> None:

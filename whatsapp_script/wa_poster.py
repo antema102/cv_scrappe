@@ -5,8 +5,10 @@ Affiche d'UNE offre, jointe à sa publication dans la chaîne WhatsApp : 1080x13
 (facebook_script/visuals.py : bleu marine, orange, bleu clair, logo WipWork). Dessinée par le script (texte exact),
 convertie en PNG par Chrome headless via visuals._render (profil temporaire à chaque rendu).
 
-Sortie : downloaded_files/whatsapp_share/posters/<date>/<chaîne>_<offer id>.png ; dossiers de plus de
-POSTER_KEEP_DAYS jours supprimés à chaque rendu. Échec du rendu = visuals.VisualError (l'offre n'est alors pas
+Sortie : downloaded_files/whatsapp_share/posters/<date>/<chaîne>_<offer id>.png, supprimée juste après la
+tentative de publication (delete_poster, appelé par channels.py : réussite ou échec, une affiche se redessine en
+~1 s) ; dossiers des jours précédents (POSTER_KEEP_DAYS) supprimés à chaque rendu : affiches de --preview, fichier
+encore verrouillé, passage interrompu. Échec du rendu = visuals.VisualError (l'offre n'est alors pas
 publiée : chaque offre part avec son visuel).
 """
 
@@ -24,7 +26,7 @@ import _paths
 import share
 import visuals
 
-POSTER_KEEP_DAYS = 3
+POSTER_KEEP_DAYS = 0  # 0 = seulement les affiches du jour (aperçu à regarder)
 
 TEXTS = {
     "fr": {"title": "OFFRE D'EMPLOI", "urgent": "URGENT", "until": "Valable jusqu'au {date}", "cta": "Postulez sur"},
@@ -128,6 +130,19 @@ def remove_old_posters(today: date) -> None:
         with suppress(ValueError, OSError):
             if item.is_dir() and date.fromisoformat(item.name) < limit:
                 shutil.rmtree(item, ignore_errors=True)
+
+
+def delete_poster(path: Path) -> bool:
+    """Supprime l'affiche, et son dossier du jour s'il est vide ; False si le fichier est verrouillé (Windows) :
+    il partira avec son dossier au premier rendu d'un jour suivant."""
+    try:
+        path.unlink(missing_ok=True)
+    except OSError:
+        return False
+    if path.parent.parent == posters_dir():
+        with suppress(OSError):  # dossier pas vide : d'autres affiches du jour
+            path.parent.rmdir()
+    return True
 
 
 def render_offer_poster(offer: dict[str, Any], channel_key: str, lang: str, site_url: str, today: date) -> Path:

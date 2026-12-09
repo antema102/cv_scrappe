@@ -136,6 +136,15 @@ class FakeWhatsAppTest(unittest.TestCase):
         self.assertEqual(self.sent(), [{"image": True, "caption": CAPTION}])  # un seul message, jamais envoyé trop tôt
         self.assertFalse(self.js("window.__cameraAsked"))  # menu cliqué une fois immobile, jamais « Caméra »
 
+    def test_sent_poster_can_be_deleted_right_after_publish(self) -> None:
+        image = self.image.with_name("a_effacer_456.png")
+        image.write_bytes(self.image.read_bytes())
+        self.open()
+        status = self.wa_web.publish_offer(self.sb, image, CAPTION, lambda: None)
+        self.assertEqual(status, "posted")
+        image.unlink()  # PermissionError si Chrome gardait le fichier ouvert
+        self.assertFalse(image.exists())
+
     def test_publish_text_only_posts_caption_without_image(self) -> None:
         self.open()
         calls: list = []
