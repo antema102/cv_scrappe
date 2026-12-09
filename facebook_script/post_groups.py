@@ -161,7 +161,7 @@ ANONYMOUS_WAIT = 1.5  # retour de la fenêtre de rédaction après le « OK » d
 PANEL_CLICK_TRIES = 10  # bouton de l'explication relu toutes les 0,3 s jusqu'à ce qu'il ne bouge plus (fin du glissement)
 MAX_FAILURES_IN_A_ROW = 100
 DEFAULT_MAX_GROUPS_PER_DAY = 0  # quota de publications par jour et par profil (0 = aucun)
-SETTING_KEYS = ("profile", "api_name", "per_post", "min_offers", "max_groups_per_day")
+SETTING_KEYS = ("profile", "api_name", "per_post", "min_offers", "max_groups_per_day", "page_url")
 # Statuts qui comptent comme une publication faite (quota du jour)
 POSTED_STATUSES = ("posted", "pending", "unknown", "publishing")
 
@@ -204,6 +204,13 @@ SINGLE_LINK_TEXTS = {
     "fr": {"examples": "Quelques postes à pourvoir :", "apply": "👉 Les {count} offres et la candidature en ligne : {url}"},
     "en": {"examples": "Some of the open positions:", "apply": "👉 All {count} offers and online application: {url}"},
     "pt": {"examples": "Algumas vagas:", "apply": "👉 As {count} ofertas e a candidatura online: {url}"},
+}
+
+# Ligne « page Facebook du pays » (demande de l'utilisateur, 09/12/2026), avant les hashtags
+PAGE_TEXTS = {
+    "fr": "📲 Suivez notre page Facebook pour ne rien manquer : {url}",
+    "en": "📲 Follow our Facebook page so you never miss an offer: {url}",
+    "pt": "📲 Siga a nossa página do Facebook para não perder nenhuma oferta: {url}",
 }
 
 COMPOSER_LABELS = (
@@ -1128,6 +1135,7 @@ class CountrySettings:
     max_groups_per_day: int  # 0 = aucun quota
     groups_file: Path
     state_path: Path
+    page_url: str = ""  # page Facebook WipWork du pays, ajoutée à la publication (vide = rien)
 
 
 def default_profile(country: CountryProfile) -> Path:
@@ -1177,6 +1185,7 @@ def country_settings(country: CountryProfile, args: argparse.Namespace, config: 
         per_post=int(pick("per_post", DEFAULT_PER_POST)), min_offers=int(pick("min_offers", DEFAULT_MIN_OFFERS)),
         max_groups_per_day=int(pick("max_groups_per_day", DEFAULT_MAX_GROUPS_PER_DAY)), groups_file=groups_file,
         state_path=share.OUTPUT_DIR / f"group_posts_{country.code}.json",
+        page_url=str(own.get("page_url") or defaults.get("page_url") or "").strip(),
     )
 
 
@@ -1211,7 +1220,8 @@ def _cities(offers: list[dict[str, Any]]) -> tuple[list[str], bool]:
     return [names[key] for key, _ in counts.most_common(MAX_CITIES)], len(counts) > MAX_CITIES
 
 
-def post_text(offers: list[dict[str, Any]], country: CountryProfile, args: argparse.Namespace, today: date, rank: int) -> str:
+def post_text(offers: list[dict[str, Any]], country: CountryProfile, args: argparse.Namespace, today: date, rank: int,
+              page_url: str = "") -> str:
     """
     Par défaut (demande de l'utilisateur, 20/10/2026) : les offres numérotées comme les affiches, chacune avec son
     lien wipwork.com/jobs/<slug> (share.digest_post). --single-link : UN SEUL lien (wipwork.com/jobs) + 6 exemples
@@ -1225,8 +1235,9 @@ def post_text(offers: list[dict[str, Any]], country: CountryProfile, args: argpa
         date=f"{today:%d/%m/%Y}", country=country.label, country_upper=country.label.upper(), count=len(offers),
         in_country=country.in_phrase,
     )
+    page_line = PAGE_TEXTS[lang].format(url=page_url) if page_url else ""
     if not args.single_link:
-        return share.digest_post(offers, args.site_url, country.label, today, header, lang)
+        return share.digest_post(offers, args.site_url, country.label, today, header, lang, page_line)
     texts = SINGLE_LINK_TEXTS[lang]
     examples = [line for line in map(_offer_line, offers) if not LINK_LIKE_RE.search(line)][:EXAMPLE_OFFERS]
     lines = [header, "", texts["examples"], *(f"• {line}" for line in examples)]
@@ -1237,6 +1248,7 @@ def post_text(offers: list[dict[str, Any]], country: CountryProfile, args: argpa
         "",
         texts["apply"].format(count=len(offers), url=f"{args.site_url.rstrip('/')}/jobs"),
         "",
+        *([page_line, ""] if page_line else []),
         share.hashtags(country.label, offers, lang),
     ]
     return "\n".join(lines)
@@ -1447,7 +1459,7 @@ def plan(targets: list[fb.GroupTarget], offers: list[dict[str, Any]], state: dic
             print(f"[INFO] {target.group_id} : {len(batch)} offre(s) nouvelle(s) pour ce groupe (< {settings.min_offers}) - ignoré")
             continue
         batch = order_offers(target.group_id, batch, today)
-        jobs.append(Job(target, batch, post_text(batch, country, args, today, rank), online, country,
+        jobs.append(Job(target, batch, post_text(batch, country, args, today, rank, settings.page_url), online, country,
                         str(group.get("last_post_at") or "")))
     if quota is not None:
         jobs.sort(key=lambda job: job.last_post_at)  # rotation : jamais publiés d'abord, puis les plus anciens

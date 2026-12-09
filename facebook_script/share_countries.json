@@ -9,6 +9,7 @@
     "per_post : offres par publication (défaut 40) ; min_offers : offres nouvelles minimum pour publier (défaut 40).",
     "max_groups_per_day : publications au plus par jour et par profil, tous pays du profil confondus (0 = aucun quota) ;",
     "  les groupes jamais publiés passent d'abord, puis ceux publiés le moins récemment.",
+    "page_url : page Facebook WipWork du pays, ajoutée à chaque publication (« Suivez notre page Facebook… », avant les hashtags) ; vide ou absent = aucune ligne.",
     "La ligne de commande (--per-post, --min-offers, --max-groups-per-day, --profile) l'emporte sur ce fichier.",
     "En mode pool (share_accounts.json avec un compte actif), profile et max_groups_per_day sont ignorés : profil et quota viennent du compte."
   ],
@@ -20,7 +21,8 @@
     "cameroun": {
       "profile": "my_custom_profile_facebook_share_cameroun",
       "min_offers": 5,
-      "max_groups_per_day": 15
+      "max_groups_per_day": 15,
+      "page_url": "https://www.facebook.com/profile.php?id=61597621760319"
     },
     "cote_ivoire": {
       "min_offers": 5
