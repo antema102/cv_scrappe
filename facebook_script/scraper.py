@@ -68,6 +68,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import copy
+import gc
 import hashlib
 import json
 import os
@@ -300,7 +301,10 @@ NUDGE_UP_JS = r"""
 def _write_json_atomic(path: Path, data: Any) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp_path = path.with_suffix(".tmp")
-    tmp_path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+    # Écriture en flux, sans indentation : json.dumps construisait tout le texte en mémoire (MemoryError du
+    # 09/12/2026 sur un cache de 1 500+ publications, serveur à court de RAM).
+    with tmp_path.open("w", encoding="utf-8") as handle:
+        json.dump(data, handle, ensure_ascii=False, separators=(",", ":"))
     os.replace(tmp_path, path)
 
 
@@ -1549,6 +1553,12 @@ def scrape_group(sb: SB, target: GroupTarget, opts: ScrapeOptions) -> GroupStats
             _scroll_feed(sb, target, group_name, store, opts, stats)
         finally:
             store.save()
+    # Libère la mémoire de la page du groupe (DOM de plusieurs Go) avant l'OCR et la sauvegarde
+    try:
+        sb.goto("about:blank")
+    except Exception as exc:
+        print(f"  [AVERTISSEMENT] page du groupe non vidée avant l'OCR : {exc}")
+    gc.collect()
     # Hors du finally : sauté sur Ctrl+C, rattrapé au lancement suivant (ne traite que ce qui manque)
     finalize_posts(store, target, opts)
     return stats

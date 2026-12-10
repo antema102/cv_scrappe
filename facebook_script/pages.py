@@ -1818,7 +1818,13 @@ def run_scraping(
             print(f"[ERREUR] Profil Chrome {profile.name} déjà ouvert par un autre lancement (pages.py, post_groups.py "
                   f"ou --login) : scraping de {country.name} sauté")
             return False
-        return _scrape_with_profile(targets, groups, args, country)
+        try:
+            return _scrape_with_profile(targets, groups, args, country)
+        except MemoryError:
+            # Serveur à court de RAM : l'IA, la consolidation et l'envoi tournent quand même sur le cache
+            print(f"[ERREUR] Mémoire insuffisante pendant le scraping de {country.name} : scraping interrompu, "
+                  "suite de la chaîne sur le cache")
+            return False
 
 
 def _scrape_with_profile(
