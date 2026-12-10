@@ -1,7 +1,8 @@
 """
 facebook_script/countries.py
 ============================
-Les 54 pays d'Afrique pour les scripts Facebook (pages.py, post_groups.py) : nom et code ISO
+Les 54 pays d'Afrique pour les scripts Facebook (pages.py, post_groups.py), plus les Émirats arabes unis
+(groupes d'offres de Dubaï, ajoutés le 10/12/2026) : nom et code ISO
 écrits dans les JSON, normalisation des téléphones (clé de dédoublonnage en E.164, format local
 dans les documents backend comme le reste de la base : "0341234567"), langue et nom du pays dans
 les publications, fichiers de liens propres à chaque pays.
@@ -202,6 +203,10 @@ _ALL: tuple[CountryProfile, ...] = (
     _country("lesotho", "Lesotho", "LSO", "266", 8, "", "in Lesotho", **_EN),
     _country("namibia", "Namibie", "NAM", "264", 9, "0", "in Namibia", other_lengths=(8,), display_name="Namibia",
              aliases=("namibie",), **_EN),
+    # Hors Afrique : groupes d'offres d'emploi de Dubaï (10/12/2026). Mobile 05X XXX XXXX (9 chiffres sans le 0),
+    # fixe 04 XXX XXXX à Dubaï (8 chiffres)
+    _country("emirats_arabes_unis", "Émirats arabes unis", "ARE", "971", 9, "0", "in the UAE", other_lengths=(8,),
+             display_name="United Arab Emirates", aliases=("emirats", "uae", "united_arab_emirates", "dubai"), **_EN),
 )
 
 COUNTRIES: dict[str, CountryProfile] = {country.code: country for country in _ALL}

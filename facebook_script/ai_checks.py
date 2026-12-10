@@ -248,7 +248,9 @@ def check_offer(offer: dict[str, Any], source: PostSource, report: CheckReport) 
         report.notes.append(f"offre {label} sans poste précis : jamais publiée")
     else:
         original = offer.get("title_original", "")
-        translated = bool(original) and fold(original) != fold(title)
+        language = offer.get("source_language", "")
+        # français / anglais : jamais traduits (prompt v9), un intitulé corrigé (« Acountant ») n'est pas une traduction
+        translated = language not in ("fr", "en") and bool(original) and fold(original) != fold(title)
         if original:
             grounded = title_in_source(original, source)
         elif source.foreign:
@@ -262,7 +264,7 @@ def check_offer(offer: dict[str, Any], source: PostSource, report: CheckReport) 
             else:
                 status = "non_verifiee"
                 report.notes.append(f"offre {label} introuvable dans la publication : jamais publiée (--keep-unverified)")
-        checked["_translated"] = translated or offer.get("source_language", "") not in ("", "fr", "en")
+        checked["_translated"] = translated or language not in ("", "fr", "en")
     checked["_check"] = status
     checked["_notes"] = report.notes[first_note:]  # remarques propres à cette offre (quality.checks du document)
     return checked

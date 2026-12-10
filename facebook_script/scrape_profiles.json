@@ -24,10 +24,13 @@
     "  maurice    -> my_custom_profile_facebook_maurice     nouveau compte",
     "  tunisie    -> my_custom_profile_facebook_tunisie     nouveau compte",
     "  senegal    -> profil dédié à décider (my_custom_profile_facebook_share_10 reste un compte de publication)",
-    "Fait le 26/11/2026 : madagascar -> my_custom_profile_facebook_madagascar (nouveau compte)."
+    "Fait le 26/11/2026 : madagascar -> my_custom_profile_facebook_madagascar (nouveau compte).",
+    "Fait le 10/12/2026 : emirats_arabes_unis (groupes de Dubaï) -> my_custom_profile_facebook (choix de l'utilisateur) ;",
+    "  my_custom_profile_facebook_share_18, membre de ces groupes, y PUBLIE (pool de share_accounts.json)."
   ],
   "countries": {
     "cameroun": "my_custom_profile_facebook",
+    "emirats_arabes_unis": "my_custom_profile_facebook",
     "madagascar": "my_custom_profile_facebook_madagascar",
     "maurice": "my_custom_profile_facebook",
     "senegal": "my_custom_profile_facebook",

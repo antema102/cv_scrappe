@@ -96,6 +96,11 @@
       "profile": "my_custom_profile_facebook_share_17",
       "label": "Compte 17",
       "active": true
+    },
+    {
+      "profile": "my_custom_profile_facebook_share_18",
+      "label": "Compte 18 (groupes de Dubaï)",
+      "active": true
     }
   ]
 }

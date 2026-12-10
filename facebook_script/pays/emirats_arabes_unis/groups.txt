@@ -1,0 +1,36 @@
+# Émirats arabes unis — groupes Facebook à SCRAPER (pages.py) : un lien par ligne.
+# Les lignes vides et celles qui commencent par # sont ignorées.
+# Distinct de share_groups.txt (groupes où l'on PUBLIE). Un groupe ne doit être listé que pour un seul pays.
+
+# Groupes d'offres d'emploi de Dubaï (ajoutés le 10/12/2026) ; compte de scraping : my_custom_profile_facebook
+# (facebook_script/scrape_profiles.json). Le compte 18 (my_custom_profile_facebook_share_18) y publie : share_groups.txt.
+https://www.facebook.com/groups/5166124960168003/
+https://www.facebook.com/groups/1223671706635654/
+https://www.facebook.com/groups/329408856379751/
+https://www.facebook.com/groups/2685727818493032/
+https://www.facebook.com/groups/998653155878166/
+https://www.facebook.com/groups/jobsindubaisearchingjobs2024/
+https://www.facebook.com/groups/963610456280266/
+https://www.facebook.com/groups/1573020903523804/
+https://www.facebook.com/groups/jobvacanciesindubaiandabudhabi/
+https://www.facebook.com/groups/dubaijobvisas/
+https://www.facebook.com/groups/dubailatestjobs/
+https://www.facebook.com/groups/330000654143181/
+https://www.facebook.com/groups/dubaijobsrecruitment0/
+https://www.facebook.com/groups/614917756881553/
+https://www.facebook.com/groups/441967077342027/
+https://www.facebook.com/groups/1603129760118339/
+https://www.facebook.com/groups/564473768985222/
+https://www.facebook.com/groups/584295805510016/
+https://www.facebook.com/groups/341131215152796/
+https://www.facebook.com/groups/1374414541336123/
+https://www.facebook.com/groups/511593139405462/
+https://www.facebook.com/groups/workfromhomefy/
+https://www.facebook.com/groups/qamarali21/
+https://www.facebook.com/groups/1136637221176085/
+https://www.facebook.com/groups/dubaijobsforall/
+https://www.facebook.com/groups/1669227444633212/
+https://www.facebook.com/groups/jobsindubaianduae/
+https://www.facebook.com/groups/3771222313152006/
+https://www.facebook.com/groups/1200221680111745/
+https://www.facebook.com/groups/19286724000

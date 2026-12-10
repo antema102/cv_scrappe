@@ -2,7 +2,7 @@
 facebook_script/pages.py
 ========================
 Scraping de pages et groupes Facebook, pays par pays (les 54 pays d'Afrique de
-countries.py) + analyse IA OpenAI de chaque publication + JSON au format exact
+countries.py, plus les Émirats arabes unis) + analyse IA OpenAI de chaque publication + JSON au format exact
 du backend, SANS envoi au backend (fichiers à vérifier d'abord).
 
 Liens d'un pays : facebook_script/pays/<code>/pages.txt et groups.txt (un dossier par pays :
@@ -55,7 +55,8 @@ Usage :
 
 Réponses de l'IA vérifiées à chaque consolidation (ai_checks.py, sans appel IA) : emails, téléphones, sites,
 salaires et dates limites absents de la publication retirés ; offre dont l'intitulé n'est pas dans la publication
-ou resté en arabe jamais publiée. Prompt v8 : offres traduites en français (sauf anglais), description complétée.
+ou resté en arabe jamais publiée. Prompt v8 : offres traduites en français (sauf anglais), description
+complétée ; v9 : annonce en français ou en anglais gardée dans sa langue, fautes d'orthographe seulement corrigées.
 
 OPENAI_API_KEY / OPENAI_MODEL : environnement ou .env (racine, backend/.env).
 Envoi au backend (backend_push.py) uniquement avec --push / --push-only : SCRAPER_API_URL (défaut
@@ -719,7 +720,7 @@ def _needs_analysis(
 ) -> bool:
     """
     Jamais analysée ; ou, avec --reanalyze, analysée avec un autre modèle / une ancienne version du prompt ; ou,
-    avec --retranslate, analysée avant le prompt v8 et une offre est restée en arabe (ou autre écriture non latine).
+    avec --retranslate, analysée avec une ancienne version du prompt et une offre est restée en arabe (ou autre écriture non latine).
     Publication écartée par un filtre (`analysis_skipped_by`) : reprise dès que ce filtre est désactivé.
     """
     meta = post.get("analysis", {}).get("meta")

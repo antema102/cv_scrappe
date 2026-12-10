@@ -960,6 +960,12 @@ JOB_OFFER_RE = re.compile(
     r"|\b(?:envoye[rz]|deposer|transmettre)\s+(?:votre|vos|un|le|les)\s+(?:cv|candidatures?|dossiers?)\b"
     r"|\bwe\s*(?:'re|\s+are)\s+hiring\b|\bjob\s+(?:offer|opening|vacancy)\b|\bvacanc(?:y|ies)\b"
     r"|\b(?:now|is|are)\s+hiring\b|\bjob\s+(?:alert|opportunit(?:y|ies))\b|\bsend\s+(?:your|a)\s+(?:cv|resume)\b"
+    # groupes de Dubaï (10/12/2026) : « URGENT HIRING », « Urgently required », « Walk-in interview »… — mais pas le
+    # demandeur d'emploi : « urgently need a job », « I am looking for a job »
+    r"|\bhiring\b|\burgent(?:ly)?\s+(?:required|requirement)\b|\brequired\s+urgent(?:ly)?\b"
+    r"|\bwalk[\s-]*in\s+interviews?\b|\binterested\s+candidates?\b|\bjob\s+openings?\b"
+    r"|\b(?:positions?|vacancies)\s+(?:available|open)\b|\bopen\s+positions?\b|\bwe\s*(?:'re|\s+are)\s+looking\s+for\b"
+    r"|\b(?:send|share|email|forward)\s+(?:us\s+)?(?:your\s+)?(?:updated\s+)?(?:cv|resume)s?\b"
     r"|\btolotr'?\s*asa\b|\b(?:mitady|mila)\s+mpiasa\b|\bmisy\s+asa\b"
     # Cameroun / Afrique de l'Ouest (vu le 24/11/2026) : « besoin urgent des serveuses », « besoin du personnel »,
     # « nous sollicitons des vendeuses » — mais pas le demandeur d'emploi : « besoin d'un travail / boulot / emploi »

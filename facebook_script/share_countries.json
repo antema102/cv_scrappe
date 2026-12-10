@@ -43,6 +43,9 @@
     },
     "ethiopia": {
       "min_offers": 5
+    },
+    "emirats_arabes_unis": {
+      "min_offers": 5
     }
   }
 }
